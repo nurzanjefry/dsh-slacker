@@ -34,7 +34,7 @@ Note: the user wrote "ASD sTE1000" and "24435-1:2023". This project records them
 
 - Use these rules in chat replies, documentation, setup guides, commit messages, and UI text.
 - Use English for code identifiers and comments.
-- Answer in the user's language. When the reply is not in English, apply the ISO 24495-1:2023 plain-language principles.
+- Always write to the user in English unless the user asks for another language.
 - Keep a reply short. Give the result first. Then give the steps. Then give the limits or the next action.
 - Do not put a token value or another secret in a reply.
 

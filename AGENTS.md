@@ -39,7 +39,7 @@ This folder is the whole working area for the dsh-slacker project.
 
 - Write to the user and in project documentation with ASD-STE100 (Simplified Technical English) and ISO 24495-1:2023 (Plain language) principles.
 - Read `docs/COMMUNICATION_STANDARD.md` for the rules.
-- Answer in the user's language unless the user asks for another language.
+- Always write to the user in English unless the user asks for another language.
 
 ## Coding
 
