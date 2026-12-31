@@ -15,7 +15,7 @@ Connect Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket
 | DSH → Slack tools | `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, `slack_health` |
 | Slack → DSH | Socket Mode: `@DSH` mentions and DMs wake the `slack-bridge` session, then the reply posts in the thread |
 | Slack bot token | Stored in the DSH credential store; verified |
-| Slack App token | Placeholder `xapp-REPLACE_ME` in the credential store; two-way chat needs the real token |
+| Slack App token | App-level token rotation is on: store the `xoxe.xapp-...` token, its refresh token, and the app Client ID/Secret. The plugin refreshes it automatically |
 | Coding standard | [docs/CODING_STANDARD.md](docs/CODING_STANDARD.md) |
 | Communication standard | [docs/COMMUNICATION_STANDARD.md](docs/COMMUNICATION_STANDARD.md) |
 | Decisions | [docs/adr/README.md](docs/adr/README.md) |

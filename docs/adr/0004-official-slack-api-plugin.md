@@ -26,6 +26,7 @@
 - Two-way chat needs the slack app manifest update (Socket Mode, events, `app_mentions:read`) and the App token.
 - The Slack app manifest changes; the user must reinstall the app.
 - The plugin uses DSH internal services `ctx.tools`, `ctx.credentials`, `ctx.sessionController`, and the `session/event` event. Check these on each DSH upgrade.
+- Rotating App-Level tokens (`xoxe.xapp-...`) are supported with `oauth.v2.access`: the plugin saves the new access token and the single-use refresh token to the credential store.
 
 ## Alternatives
 

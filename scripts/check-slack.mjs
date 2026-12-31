@@ -28,7 +28,12 @@ try {
   const member = (ch.channels || []).filter((c) => c.is_member).map((c) => '#' + c.name + ' (' + c.id + ')');
   console.log('Channels visible:', (ch.channels || []).length, '| Bot is a member of:', member.join(', ') || '(none)');
   const app = refs.SLACK_MCP_APP_TOKEN;
-  console.log('Socket Mode App token:', app && app !== 'xapp-REPLACE_ME' ? 'stored' : 'missing (replace xapp-REPLACE_ME in the credential store)');
+  const appStored = Boolean(app) && app !== 'xapp-REPLACE_ME';
+  console.log('Socket Mode App token:', appStored ? 'stored' : 'missing');
+  if (appStored && app.startsWith('xoxe.xapp-')) {
+    const need = ['SLACK_MCP_APP_REFRESH_TOKEN', 'SLACK_MCP_CLIENT_ID', 'SLACK_MCP_CLIENT_SECRET'].filter((k) => !refs[k] || /REPLACE_ME/.test(refs[k]));
+    console.log('Rotating app-level token: refresh setup is', need.length ? 'INCOMPLETE, missing ' + need.join(', ') : 'configured');
+  }
 } catch (err) {
   console.error('Slack check failed:', String(err.message || err).replace(/xox[a-z]-[A-Za-z0-9-]+/g, '[redacted]'));
   process.exit(1);

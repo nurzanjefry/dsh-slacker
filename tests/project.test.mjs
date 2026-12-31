@@ -23,6 +23,9 @@ test('plugin uses only official Slack APIs and no third-party packages', () => {
   assert.match(code, /https:\/\/slack\.com\/api\//);
   assert.match(code, /apps\.connections\.open/);
   assert.match(code, /new WebSocket\(/);
+  assert.match(code, /oauth\.v2\.access/);
+  assert.match(code, /xoxe\.xapp-/);
+  assert.match(code, /grant_type: 'refresh_token'/);
   const imports = [...code.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
   assert.ok(imports.every((i) => i.startsWith('node:')), 'only node: imports allowed: ' + imports.join(', '));
   assert.equal(pkg.dependencies, undefined);

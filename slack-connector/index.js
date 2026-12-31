@@ -12,6 +12,9 @@ export function apply(ctx, config = {}) {
   const cfg = {
     botTokenRef: 'SLACK_MCP_XOXB_TOKEN',
     appTokenRef: 'SLACK_MCP_APP_TOKEN',
+    appRefreshTokenRef: 'SLACK_MCP_APP_REFRESH_TOKEN',
+    clientIdRef: 'SLACK_MCP_CLIENT_ID',
+    clientSecretRef: 'SLACK_MCP_CLIENT_SECRET',
     allowPost: true,
     sessionId: 'slack-bridge',
     cwd: undefined,
@@ -20,6 +23,9 @@ export function apply(ctx, config = {}) {
   };
   const allowed = new Set((Array.isArray(cfg.allowedChannels) ? cfg.allowedChannels : String(cfg.allowedChannels || '').split(','))
     .map((s) => String(s).trim()).filter(Boolean));
+  let socketState = 'off';
+  let appExpiresAt = 0;
+  let refreshInFlight = null;
   const log = (level, ...args) => {
     try { const fn = ctx.logger?.[level] || ctx.logger?.info; if (fn) fn.call(ctx.logger, '[slack]', ...args); } catch { /* ignore */ }
   };
@@ -99,6 +105,31 @@ export function apply(ctx, config = {}) {
     async execute(args) { return execute(args || {}); },
   });
 
+  // Refresh a rotating App-Level token (xoxe.xapp-...). Slack refresh tokens are single-use,
+  // so the new access token and refresh token are saved to the credential store.
+  const refreshAppToken = () => {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      const refresh = await readCredential(cfg.appRefreshTokenRef);
+      const clientId = await readCredential(cfg.clientIdRef);
+      const clientSecret = await readCredential(cfg.clientSecretRef);
+      const missing = [[cfg.appRefreshTokenRef, refresh], [cfg.clientIdRef, clientId], [cfg.clientSecretRef, clientSecret]]
+        .filter(([, v]) => !v || /REPLACE_ME/.test(String(v))).map(([k]) => k);
+      if (missing.length) throw new Error('App-Level token rotation needs these credentials: ' + missing.join(', '));
+      const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'refresh_token', refresh_token: refresh });
+      const res = await fetch(API + 'oauth.v2.access', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8' }, body, signal: AbortSignal.timeout(30000) });
+      const data = await res.json();
+      if (!data.ok) throw new Error('Slack oauth.v2.access refresh failed: ' + (data.error || 'unknown'));
+      if (!data.access_token) throw new Error('Slack token refresh returned no access_token.');
+      await ctx.credentials.set(cfg.appTokenRef, data.access_token);
+      if (data.refresh_token) await ctx.credentials.set(cfg.appRefreshTokenRef, data.refresh_token);
+      appExpiresAt = Date.now() + Number(data.expires_in || 43200) * 1000;
+      log('info', 'App-Level token refreshed.');
+      return data.access_token;
+    })().finally(() => { refreshInFlight = null; });
+    return refreshInFlight;
+  };
+
   // Tools: official Slack Web API.
   ctx.tools.register(tool(
     'slack_health',
@@ -107,7 +138,8 @@ export function apply(ctx, config = {}) {
     async () => {
       const auth = await call('auth.test', {});
       const app = await readCredential(cfg.appTokenRef);
-      return JSON.stringify({ ok: true, team: auth.team, team_id: auth.team_id, user: auth.user, user_id: auth.user_id, bot_id: auth.bot_id, appTokenConfigured: Boolean(app) && app !== PLACEHOLDER_APP }, null, 2);
+      const refresh = await readCredential(cfg.appRefreshTokenRef);
+      return JSON.stringify({ ok: true, team: auth.team, team_id: auth.team_id, user: auth.user, user_id: auth.user_id, bot_id: auth.bot_id, appTokenConfigured: Boolean(app) && app !== PLACEHOLDER_APP, appTokenRotating: Boolean(app && app.startsWith('xoxe.xapp-')), appRefreshConfigured: Boolean(refresh) && refresh !== 'xoxe-REPLACE_ME', socketMode: socketState }, null, 2);
     },
   ));
   ctx.tools.register(tool(
@@ -278,22 +310,34 @@ export function apply(ctx, config = {}) {
       if (!alive) return;
       try {
         const appToken = await readCredential(cfg.appTokenRef);
-        if (!appToken || appToken === PLACEHOLDER_APP) { later(20000); return; }
+        if (!appToken || appToken === PLACEHOLDER_APP) { socketState = 'off'; later(20000); return; }
         if (typeof WebSocket === 'undefined') { log('warn', 'WebSocket is not available in this runtime. Socket Mode is off.'); return; }
         if (!botUserId) { const auth = await call('auth.test', {}); botUserId = auth.user_id; }
-        const open = await call('apps.connections.open', {}, cfg.appTokenRef);
+        if (appExpiresAt && Date.now() > appExpiresAt - 3600000) { try { await refreshAppToken(); } catch (err) { log('warn', 'App-Level token refresh failed:', err?.message || err); } }
+        socketState = 'connecting';
+        let open;
+        try {
+          open = await call('apps.connections.open', {}, cfg.appTokenRef);
+        } catch (err) {
+          if (/token_expired|invalid_auth|token_revoked|not_authed/i.test(String(err?.message || err))) {
+            log('warn', 'App-Level token expired. Refreshing the App-Level token.');
+            await refreshAppToken();
+            open = await call('apps.connections.open', {}, cfg.appTokenRef);
+          } else throw err;
+        }
         const ws = new WebSocket(open.url);
         socket = ws;
-        ws.addEventListener('open', () => log('info', 'Socket Mode connected.'));
+        ws.addEventListener('open', () => { socketState = 'connected'; log('info', 'Socket Mode connected.'); });
         ws.addEventListener('message', (ev) => {
           let msg; try { msg = JSON.parse(String(ev.data)); } catch { return; }
           if (msg.envelope_id) { try { ws.send(JSON.stringify({ envelope_id: msg.envelope_id })); } catch { /* ignore */ } }
           if (msg.type === 'events_api' && msg.payload?.event) onEvent(msg.payload.event);
           if (msg.type === 'disconnect') { try { ws.close(); } catch { /* ignore */ } }
         });
-        ws.addEventListener('close', () => { if (socket === ws) socket = undefined; later(3000); });
+        ws.addEventListener('close', () => { if (socket === ws) socket = undefined; if (socketState === 'connected') socketState = 'reconnecting'; later(3000); });
         ws.addEventListener('error', () => { /* close follows */ });
       } catch (err) {
+        socketState = 'error';
         log('warn', 'Socket Mode connect failed:', err?.message || err);
         later(15000);
       }

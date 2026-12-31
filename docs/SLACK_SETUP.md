@@ -55,6 +55,23 @@ The bot token is already stored on this host. DSH reloads the file when it chang
 
 The plugin checks for the App token every 20 seconds. It connects without a restart.
 
+### If app-level token rotation is on
+
+Slack cannot turn off app-level token rotation. Rotating App-Level tokens start with `xoxe.xapp-`, expire after 12 hours, and have a single-use refresh token.
+
+1. In **Basic Information** > **App Credentials**, copy **Client ID** and **Client Secret**.
+2. When you generate the App-Level Token, copy both the access token (`xoxe.xapp-...`) and the **refresh token** (`xoxe-...`).
+3. Store all four values:
+
+```yaml
+  SLACK_MCP_APP_TOKEN: xoxe.xapp-...
+  SLACK_MCP_APP_REFRESH_TOKEN: xoxe-...
+  SLACK_MCP_CLIENT_ID: ...
+  SLACK_MCP_CLIENT_SECRET: ...
+```
+
+The plugin refreshes the token with `oauth.v2.access` before it expires and on an auth error. It writes the new access token and the new refresh token back to the credential store. Refresh tokens are single-use, so do not reuse an old refresh token.
+
 ## Step 4: Channels and DMs
 
 - In each channel, type `/invite @DSH` to let the bot read and reply there.
