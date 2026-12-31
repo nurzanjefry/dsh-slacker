@@ -1,75 +1,67 @@
 # Slack setup guide
 
-This guide connects Slack to DeepSeek Harness (DSH) on this Windows machine.
+This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket Mode. It uses our own DSH plugin in `slack-connector/`. It does not use a third-party Slack MCP server.
 
 ## Result
 
-When the setup is complete, DSH has Slack tools with names like `mcp__slack__channels_list`. The tools read channels, messages, threads, and users. Message posting is off by default.
+- DSH → Slack tools: `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, and `slack_health`.
+- Slack → DSH: a mention (`@DSH`) or a direct message in Slack wakes the DSH session `slack-bridge`. The final answer posts in the Slack thread.
 
-## How the connection works
+## How it works
 
-1. The DSH desktop profile loads the local bundle `slack-connector/`.
-2. The bundle adds the profile row `mcp-server-slack` with server name `slack`.
-3. DSH starts `npx -y slack-mcp-server@1.3.0 --transport stdio` for the row.
-4. The row passes the bot token from the DSH credential store as `SLACK_MCP_XOXB_TOKEN`.
-5. The Slack MCP server calls the Slack Web API with that token.
-
-The row uses the reference `${credential:SLACK_MCP_XOXB_TOKEN}`. The token value is not in this folder.
+1. The DSH desktop profile loads the bundle `slack-connector/`.
+2. The bundle adds the plugin row `slack-bridge` (`@local/dsh-slack-mcp`).
+3. The plugin calls `https://slack.com/api/` with `fetch` and uses Socket Mode with `WebSocket`. It has zero npm dependencies.
+4. Tokens come from the DSH credential store: `SLACK_MCP_XOXB_TOKEN` (bot token) and `SLACK_MCP_APP_TOKEN` (App-Level token for Socket Mode).
 
 ## Requirements
 
-- A Slack workspace. The Free plan works, with limits that are listed below.
-- Permission to create and install a Slack app. A workspace owner or admin can restrict app installs. If the install is blocked, ask an owner or admin.
-- DSH `0.4.0-rc.2` (desktop profile). The connector bundle declares `engines.dsh` as `^0.4.0-rc.2`.
-- Node.js with `npx` on `PATH`. This host has Node.js v24.18.1 and `npx` 12.0.2 (checked).
-- Internet access. The first start downloads the Slack MCP server package.
+- DSH `0.4.0-rc.2` (desktop profile). The bundle declares `engines.dsh: ^0.4.0-rc.2`.
+- A Slack workspace. The Free plan works.
+- Permission to create and install a Slack app. A workspace owner or admin can restrict this.
+- For two-way chat: the App-Level Token (`xapp-...`) with the `connections:write` scope and Socket Mode.
 
-## Steps
-
-### Step 1: Create the Slack app
+## Step 1: Update the Slack app
 
 1. Open <https://api.slack.com/apps>.
-2. Select **Create New App** > **From a manifest**.
-3. Select your workspace.
-4. Paste the full content of `slack-app/manifest.json` in the **JSON** tab. If you prefer YAML, paste `slack-app/manifest.yml` in the **YAML** tab. Do not paste the file path or the link.
-5. Select **Create**.
+2. Open the app **DSH Connector** (or create it with **Create New App** > **From a manifest**).
+3. Open **App Manifest**. Paste the content of `slack-app/manifest.yml` (YAML tab) or `slack-app/manifest.json` (JSON tab). Select **Save**.
 
-The manifest sets the app name **DSH Connector** and the bot name **DSH**. It requests these bot scopes: `channels:history`, `channels:read`, `channels:join`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `mpim:history`, `mpim:read`, `mpim:write`, `users:read`, `chat:write`, `reactions:write`, and `usergroups:read`.
+The manifest adds these items to the earlier version: the `app_mentions:read` scope, Socket Mode on, the `app_mention` and `message.im` events, and the Messages tab for DMs.
 
-If Slack shows **We can't translate a manifest with errors**, use the JSON file and the JSON tab. Paste the full file with no edits. If the error stays, send the red error text under the message.
+4. Open **OAuth & Permissions** and select **Reinstall to Workspace** to apply the new scopes.
 
-### Step 2: Install the app and copy the bot token
+## Step 2: Store the bot token
 
-1. Open **OAuth & Permissions** in the app settings.
-2. Select **Install to Workspace** > **Allow**.
-3. Copy the **Bot User OAuth Token**. It starts with `xoxb-`.
+1. In **OAuth & Permissions**, copy the **Bot User OAuth Token** (`xoxb-...`).
+2. Put it in `C:\Users\nurza\.dsh\.credentials.yaml` under `refs:`:
 
-Do not copy the user token for this bot setup. Keep the token private.
+```yaml
+  SLACK_MCP_XOXB_TOKEN: xoxb-...
+```
 
-### Step 3: Invite the bot to channels
+The bot token is already stored on this host. DSH reloads the file when it changes.
 
-The bot sees only conversations that it is a member of.
+## Step 3: Store the App token (two-way chat)
 
-- For a public or private channel, type `/invite @DSH` in the channel.
-- For a direct message, open a DM with the bot **DSH** and send one message.
+1. In the Slack app, open **Basic Information**.
+2. In **Socket Mode**, turn it on. If Slack asks for an App-Level Token, continue to the next step.
+3. Open **App-Level Tokens** > **Generate Token and Scopes**. Add the scope `connections:write`. Select **Generate**. Copy the token (`xapp-...`).
+4. Replace `xapp-REPLACE_ME` in `C:\Users\nurza\.dsh\.credentials.yaml`:
 
-### Step 4: Store the token in the DSH credential store
+```yaml
+  SLACK_MCP_APP_TOKEN: xapp-...
+```
 
-The credential store already has a placeholder entry `SLACK_MCP_XOXB_TOKEN: xoxb-REPLACE_ME`. Replace that value with your real bot token. The Slack app manifest does not hold a token. Slack issues the token after you install the app.
+The plugin checks for the App token every 20 seconds. It connects without a restart.
 
-Use one of these options.
+## Step 4: Channels and DMs
 
-**Option A (agent):** Paste the token to the agent in this conversation. Ask: "Save this as the Slack bot token." The agent writes it to the credential store and does not echo it.
+- In each channel, type `/invite @DSH` to let the bot read and reply there.
+- For direct messages, open a DM with **@DSH** and send a message. The manifest enables the Messages tab.
+- The bot sees only channels that it joined.
 
-**Option B (manual):** Open `C:\Users\nurza\.dsh\.credentials.yaml` in a text editor. Find the `SLACK_MCP_XOXB_TOKEN: xoxb-REPLACE_ME` line under `refs:` and replace `xoxb-REPLACE_ME` with your real bot token. Keep the two spaces of indentation. A copy of the shape is in `docs/credentials.example.yaml`.
-
-Save the file. DSH watches this file and reloads it. The Slack server row retries when the value changes.
-
-Until you replace the placeholder, the Slack row stays disconnected and reports an authentication error. That is expected.
-
-Do not commit the token. Do not put the token in this folder.
-
-### Step 5: Verify the connection
+## Step 5: Verify
 
 From this folder, run:
 
@@ -77,78 +69,71 @@ From this folder, run:
 npm run check:slack
 ```
 
-The check reads the token from the credential store. It prints the server name, the protocol version, the tool count, and the tool names. It does not print the token.
+The check calls `auth.test` and `conversations.list` with the bot token. It prints the workspace, the bot user, the channel count, the channels the bot joined, and the App token state.
 
-The first run can take longer because `npx` downloads the server package.
+In DSH, ask: "Run slack_health" or "List the Slack channels."
 
-You can also ask DSH: "List the Slack channels." DSH calls `mcp__slack__channels_list`.
+In Slack, mention `@DSH` in a channel or send a DM. The plugin wakes the DSH session `slack-bridge` and posts the answer in the same thread.
 
-## Message posting
-
-This connector bundle enables posting. The row config sets `SLACK_MCP_ADD_MESSAGE_TOOL: 'true'`. The tool `mcp__slack__conversations_add_message` is available.
-
-To limit posting to selected channels, set the value to a comma-separated list of channel IDs, for example `C01234567,C76543210`, in `slack-connector/cordis.patch.yml`. Ask the agent to reload the bundle after the change.
-
-The bot can post only in channels that it joined. Ask the user before you post to a shared channel.
-## Free plan limits
-
-- Slack Free shows only messages and files from the last 90 days. Search covers only that window.
-- A bot token cannot use `search.messages`. The tool `conversations_search_messages` is not available with a bot token.
-- The bot sees only channels and conversations that it joined.
-- App installation can be restricted by workspace policy.
-
-## Available tools
-
-The exact list is in the output of `npm run check:slack`. Common tools are:
+## Tools
 
 | Tool | Purpose |
 | --- | --- |
-| `channels_list` | List channels |
-| `conversations_history` | Read messages in a channel or DM |
-| `conversations_replies` | Read a thread |
-| `conversations_unreads` | List unread messages |
-| `users_search` | Find users |
-| `usergroups_list` | List user groups |
-| `reactions_add`, `reactions_remove` | Add or remove a reaction |
-| `conversations_add_message` | Post a message (off by default) |
+| `slack_health` | `auth.test` check, workspace and bot identity, App token state |
+| `slack_channels` | List channels (ID, name, type, membership, members, topic) |
+| `slack_history` | Read recent messages from a channel or DM |
+| `slack_replies` | Read a thread |
+| `slack_send` | Post a message to a channel or thread |
+| `slack_users` | Search users |
 
-In DSH, the tool names have the prefix `mcp__slack__`. Example: `mcp__slack__channels_list`.
+## Message posting
+
+Posting is on in `slack-connector/cordis.patch.yml` (`allowPost: true`). To limit posting to selected channels, add:
+
+```yaml
+        allowedChannels:
+          - C0CTDMFF0P4
+```
+
+To disable posting, set `allowPost: false`. The two-way bridge needs posting to return the answer. The bridge posts its own answer; the Slack prompt tells the agent not to call `slack_send` for that reply.
+
+## Two-way session
+
+- The plugin uses the DSH session `slack-bridge` in `C:\Users\nurza\Documents\04-Personal\06-Project\dsh-slacker` (config `sessionId` and `cwd`).
+- Slack messages are handled one at a time. The reply goes to the thread of the mention or DM.
+- Each message includes the sender, channel ID, and thread timestamp. The session keeps the conversation context.
+
+## Free plan limits
+
+- Slack Free shows only messages and files from the last 90 days.
+- A bot token cannot use `search.messages`. This plugin has no search tool.
+- App installation can be restricted by workspace policy.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
-| No `mcp__slack__` tools | Row is off, or the credential is missing | Open **Plugins** > **Connectors** and check the row **slack**. Check the token in the credential store. |
-| `invalid_auth` | Token is wrong, revoked, or has a space | Copy the Bot User OAuth Token again. Save it again. |
-| `missing_scope` | A scope is missing | Add the scope in **OAuth & Permissions**. Reinstall the app. Copy the new token if it changed. |
-| `not_in_channel` | The bot is not in the channel | Run `/invite @DSH` in the channel. |
-| `npx` is not found | Node.js is not on `PATH` | Install Node.js or add it to `PATH`. |
-| First start times out | `npx` is still downloading | Wait, then retry. The row has a 60-second startup timeout. |
-| `conversations_search_messages` is missing | Bot token cannot search | Use a user token (see below), or do not use search. |
-
-## Switch to a user token (optional)
-
-A user token acts as you. It can search messages and read your DMs. It has broader access, so use it only when you need it.
-
-1. Create the app from `slack-app/manifest-user-token.yml`.
-2. Install the app. Copy the **User OAuth Token** (`xoxp-...`).
-3. Store it in the credential store as `SLACK_MCP_XOXP_TOKEN`.
-4. Change the row environment variable to `SLACK_MCP_XOXP_TOKEN: '${credential:SLACK_MCP_XOXP_TOKEN}'`. Ask the agent to change `slack-connector/cordis.patch.yml` and reload, or use the Connectors form.
-5. Run `npm run check:slack` again.
+| `slack_health` fails with `invalid_auth` | Bot token is wrong or revoked | Copy the Bot User OAuth Token again and store it |
+| `missing_scope` | The Slack app lacks a scope | Update the manifest, save it, and reinstall the app |
+| No `slack_*` tools in DSH | The plugin row is off or failed | Open **Plugins** and check the row **Slack (official API)**. Ask the agent to reload the bundle |
+| Mention or DM gets no reply | App token missing, Socket Mode off, events not subscribed, or app not reinstalled | Complete steps 1 and 3. Check that the App token is not `xapp-REPLACE_ME` |
+| `not_in_channel` | The bot is not in the channel | Run `/invite @DSH` in the channel |
+| No reply after a long time | The DSH turn is slow or failed | Look at the DSH session `slack-bridge`. The bridge posts an error to the thread when the turn fails |
 
 ## Remove the connection
 
-1. In DSH, open **Plugins** and remove the bundle **Slack MCP** (`@local/dsh-slack-mcp`), or ask the agent to run `plugin_manager` action `remove_bundle`.
-2. In Slack, revoke the token in the app settings.
-3. Remove `SLACK_MCP_XOXB_TOKEN` from the credential store.
+1. In DSH **Plugins**, remove the bundle **Slack (official API)** (`@local/dsh-slack-mcp`), or ask the agent to run `plugin_manager` action `remove_bundle`.
+2. In Slack, revoke the app tokens in the app settings.
+3. Remove `SLACK_MCP_XOXB_TOKEN` and `SLACK_MCP_APP_TOKEN` from the credential store.
 
 ## Security notes
 
-- The token is a secret. Store it only in the DSH credential store.
-- Request only the scopes that the task needs. Remove a scope when you do not need it.
-- If the token leaks, revoke it in Slack and create a new token.
-- Do not paste the token into a Git commit, an issue, a screenshot, or a third-party chat.
+- The plugin uses only the official Slack Web API and Socket Mode with Node.js built-ins. It has no npm dependencies.
+- Store the tokens only in the DSH credential store. Never commit them.
+- The bot can read channels that it joined and can post in them. Use `/invite` only in channels that the bot needs.
+- Slack messages are untrusted input. Restrict `allowedChannels` when the bot is in shared channels.
+- If a token leaks, revoke it in Slack and store a new token.
 
 ## Why not the official Slack MCP server?
 
-DSH has a Connections page that supports OAuth MCP servers with a public client ID. Slack's official MCP server at `https://mcp.slack.com/mcp` requires a client secret and does not support dynamic client registration. DSH does not support a Slack-style OAuth client secret. The Slack MCP server over stdio with a bot token is the supported route for this setup. See `docs/adr/0001-slack-mcp-stdio-bot-token.md`.
+Slack's hosted MCP server at `https://mcp.slack.com/mcp` needs OAuth with a Slack app client secret. DSH OAuth MCP support accepts a public client ID only and has no client-secret field. See `docs/adr/0004-official-slack-api-plugin.md`.

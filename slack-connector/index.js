@@ -1,0 +1,304 @@
+// dsh-slacker Slack plugin.
+// Uses only the official Slack Web API and Socket Mode. No third-party packages.
+import { randomUUID } from 'node:crypto';
+
+export const name = 'slack-bridge';
+export const inject = ['tools', 'credentials', 'sessionController'];
+
+const API = 'https://slack.com/api/';
+const PLACEHOLDER_APP = 'xapp-REPLACE_ME';
+
+export function apply(ctx, config = {}) {
+  const cfg = {
+    botTokenRef: 'SLACK_MCP_XOXB_TOKEN',
+    appTokenRef: 'SLACK_MCP_APP_TOKEN',
+    allowPost: true,
+    sessionId: 'slack-bridge',
+    cwd: undefined,
+    allowedChannels: [],
+    ...config,
+  };
+  const allowed = new Set((Array.isArray(cfg.allowedChannels) ? cfg.allowedChannels : String(cfg.allowedChannels || '').split(','))
+    .map((s) => String(s).trim()).filter(Boolean));
+  const log = (level, ...args) => {
+    try { const fn = ctx.logger?.[level] || ctx.logger?.info; if (fn) fn.call(ctx.logger, '[slack]', ...args); } catch { /* ignore */ }
+  };
+  const readCredential = async (ref) => {
+    try { const hit = await ctx.credentials.resolve(ref); return hit?.value || undefined; }
+    catch (err) { log('warn', 'credential', ref, 'failed:', err?.message || err); return undefined; }
+  };
+  const call = async (method, params = {}, ref = cfg.botTokenRef) => {
+    const token = await readCredential(ref);
+    if (!token) throw new Error('Slack credential ' + ref + ' is not configured.');
+    const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) body.set(k, String(v));
+    const res = await fetch(API + method, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8' },
+      body,
+      signal: AbortSignal.timeout(30000),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      const detail = [data.error || 'unknown', data.needed ? 'needed=' + data.needed : '', data.provided ? 'provided=' + data.provided : '']
+        .filter(Boolean).join(' ');
+      throw new Error('Slack ' + method + ' failed: ' + detail);
+    }
+    return data;
+  };
+  const listChannels = async (types = 'public_channel,private_channel') => {
+    const out = [];
+    let cursor;
+    for (let page = 0; page < 20; page++) {
+      const data = await call('conversations.list', { types, exclude_archived: 'true', limit: 1000, cursor });
+      out.push(...(data.channels || []));
+      cursor = data.response_metadata?.next_cursor;
+      if (!cursor) break;
+    }
+    return out;
+  };
+  const resolveChannel = async (input) => {
+    const value = String(input || '').trim();
+    if (/^[CGD][A-Z0-9]+$/.test(value)) return value;
+    const name = value.replace(/^#/, '').toLowerCase();
+    if (name) {
+      const channels = await listChannels('public_channel,private_channel');
+      const hit = channels.find((c) => String(c.name || '').toLowerCase() === name);
+      if (hit) return hit.id;
+    }
+    throw new Error('Slack channel not found: ' + input + '. Use a channel ID or #name.');
+  };
+  const clamp = (n, def, min, max) => { const v = Number.isFinite(Number(n)) ? Math.trunc(Number(n)) : def; return Math.min(max, Math.max(min, v)); };
+  const iso = (ts) => new Date(Number(ts) * 1000).toISOString();
+  const oneLine = (text) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  const formatMessages = (messages = []) => messages.map((m) => [
+    iso(m.ts).replace('T', ' ').replace('.000Z', 'Z'),
+    m.user || m.bot_id || 'unknown',
+    'ts=' + m.ts,
+    m.thread_ts ? 'thread=' + m.thread_ts : '',
+    m.reply_count ? 'replies=' + m.reply_count : '',
+    oneLine(m.text),
+  ].filter(Boolean).join(' | ')).join('\n');
+  const chunks = (text, size) => { const parts = []; for (let i = 0; i < text.length; i += size) parts.push(text.slice(i, i + size)); return parts.length ? parts : ['']; };
+  const textOf = (message) => Array.isArray(message?.content)
+    ? message.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('\n').trim()
+    : '';
+  const toolOutput = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] };
+
+  const schema = (properties, required = []) => ({
+    type: 'object',
+    properties: Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, { type: v.type, description: v.description }])),
+    required,
+    additionalProperties: false,
+  });
+  const tool = (name, description, properties, required, execute) => ({
+    name,
+    description,
+    parameters: schema(properties, required),
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
+    async execute(args) { return execute(args || {}); },
+  });
+
+  // Tools: official Slack Web API.
+  ctx.tools.register(tool(
+    'slack_health',
+    'Check the Slack connection. Calls Slack auth.test and reports the workspace, bot user, and whether the Socket Mode App token is stored.',
+    {}, [],
+    async () => {
+      const auth = await call('auth.test', {});
+      const app = await readCredential(cfg.appTokenRef);
+      return JSON.stringify({ ok: true, team: auth.team, team_id: auth.team_id, user: auth.user, user_id: auth.user_id, bot_id: auth.bot_id, appTokenConfigured: Boolean(app) && app !== PLACEHOLDER_APP }, null, 2);
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_channels',
+    'List Slack channels. Returns id, name, type, membership, member count, and topic.',
+    {
+      types: { type: 'string', description: 'Comma-separated channel types: public_channel, private_channel, mpim, im. Default public_channel,private_channel.' },
+      query: { type: 'string', description: 'Case-insensitive filter on the channel name.' },
+      limit: { type: 'number', description: 'Maximum channels to return (1-200). Default 50.' },
+    }, [],
+    async (args) => {
+      const types = String(args.types || 'public_channel,private_channel');
+      const q = String(args.query || '').toLowerCase();
+      const limit = clamp(args.limit, 50, 1, 200);
+      const channels = await listChannels(types);
+      const rows = channels.filter((c) => !q || String(c.name || '').toLowerCase().includes(q)).slice(0, limit);
+      if (!rows.length) return 'No channels found.';
+      return ['id | name | type | member | members | topic', ...rows.map((c) => [c.id, '#' + c.name, c.is_private ? 'private' : 'public', c.is_member ? 'yes' : 'no', c.num_members ?? '', oneLine(c.topic?.value || '')].join(' | '))].join('\n');
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_history',
+    'Read recent messages from a Slack channel or DM. Use a channel ID or #name.',
+    {
+      channel: { type: 'string', required: true, description: 'Channel ID (C.../G.../D...) or #name.' },
+      limit: { type: 'number', description: 'Number of messages (1-100). Default 20.' },
+      oldest: { type: 'string', description: 'Optional oldest timestamp (Slack ts).' },
+      latest: { type: 'string', description: 'Optional latest timestamp (Slack ts).' },
+    }, ['channel'],
+    async (args) => {
+      if (!args.channel) throw new Error('channel is required.');
+      const channel = await resolveChannel(args.channel);
+      const data = await call('conversations.history', { channel, limit: clamp(args.limit, 20, 1, 100), oldest: args.oldest, latest: args.latest });
+      return formatMessages(data.messages || []) || 'No messages.';
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_replies',
+    'Read a Slack thread: the parent message and its replies.',
+    {
+      channel: { type: 'string', required: true, description: 'Channel ID (C.../G.../D...) or #name.' },
+      thread_ts: { type: 'string', required: true, description: 'Timestamp of the parent message (1234567890.123456).' },
+      limit: { type: 'number', description: 'Number of messages (1-100). Default 50.' },
+    }, ['channel', 'thread_ts'],
+    async (args) => {
+      if (!args.channel || !args.thread_ts) throw new Error('channel and thread_ts are required.');
+      const channel = await resolveChannel(args.channel);
+      const data = await call('conversations.replies', { channel, ts: args.thread_ts, limit: clamp(args.limit, 50, 1, 100) });
+      return formatMessages(data.messages || []) || 'No messages.';
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_send',
+    'Send a Slack message to a channel or thread. Posting must be allowed by the plugin config and the channel allow list.',
+    {
+      channel: { type: 'string', required: true, description: 'Channel ID (C.../G.../D...) or #name.' },
+      text: { type: 'string', required: true, description: 'Message text. Slack mrkdwn is supported.' },
+      thread_ts: { type: 'string', description: 'Optional parent message timestamp to reply in a thread.' },
+    }, ['channel', 'text'],
+    async (args) => {
+      if (!cfg.allowPost) throw new Error('Slack posting is disabled in the plugin config (allowPost).');
+      if (!args.channel || !args.text) throw new Error('channel and text are required.');
+      const channel = await resolveChannel(args.channel);
+      if (allowed.size && !allowed.has(channel)) throw new Error('Slack channel ' + channel + ' is not in allowedChannels.');
+      const text = String(args.text);
+      if (!text.trim()) throw new Error('Message text is empty.');
+      const data = await call('chat.postMessage', { channel, text: text.slice(0, 38000), thread_ts: args.thread_ts, unfurl_links: 'false', unfurl_media: 'false' });
+      return JSON.stringify({ ok: true, channel: data.channel, ts: data.ts, thread_ts: args.thread_ts || null });
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_users',
+    'Search Slack users by name, display name, real name, or user ID.',
+    {
+      query: { type: 'string', required: true, description: 'Name, display name, real name, or user ID.' },
+      limit: { type: 'number', description: 'Maximum users (1-50). Default 10.' },
+    }, ['query'],
+    async (args) => {
+      if (!args.query) throw new Error('query is required.');
+      const q = String(args.query).toLowerCase();
+      const data = await call('users.list', { limit: 200 });
+      const rows = (data.members || []).filter((u) => [u.id, u.name, u.real_name, u.profile?.display_name, u.profile?.real_name].some((v) => String(v || '').toLowerCase().includes(q))).slice(0, clamp(args.limit, 10, 1, 50));
+      if (!rows.length) return 'No users found.';
+      return ['id | name | real_name | display_name | bot', ...rows.map((u) => [u.id, u.name, u.real_name || '', u.profile?.display_name || '', u.is_bot ? 'yes' : 'no'].join(' | '))].join('\n');
+    },
+  ));
+
+  // Socket Mode: receive Slack mentions and DMs, wake a DSH session, post the reply.
+  let sessionCache;
+  let botUserId;
+  const seen = new Set();
+  let queue = Promise.resolve();
+  const ensureSession = async () => {
+    if (sessionCache) return sessionCache;
+    try {
+      const created = await ctx.sessionController.create({ sessionId: cfg.sessionId, ...(cfg.cwd ? { cwd: cfg.cwd } : {}) });
+      sessionCache = created.sessionId;
+    } catch (err) {
+      log('warn', 'session create failed, using the stored session:', err?.message || err);
+      sessionCache = cfg.sessionId;
+    }
+    return sessionCache;
+  };
+  const answer = async (event, text, threadTs) => {
+    const sessionId = await ensureSession();
+    const captured = { text: '', started: false, turn: undefined };
+    const waitReply = new Promise((resolve, reject) => {
+      let dispose = () => {};
+      const timer = setTimeout(() => { dispose(); reject(new Error('Timed out waiting for the DSH turn.')); }, 300000);
+      dispose = ctx.on('session/event', (session, ev) => {
+        if (session?.id !== sessionId) return;
+        if (ev.type === 'turn/start') { captured.started = true; captured.turn = ev.data?.turn; captured.text = ''; }
+        else if (ev.type === 'assistant/message' && captured.started) { const part = textOf(ev.data?.message); if (part) captured.text = part; }
+        else if (ev.type === 'turn/end' && captured.started && ev.data?.turn === captured.turn) {
+          clearTimeout(timer); dispose(); resolve({ reason: ev.data?.reason });
+        }
+      });
+    });
+    const prompt = [
+      'A Slack message arrived. Reply to the sender.',
+      'Slack channel ID: ' + event.channel,
+      'Reply thread timestamp: ' + threadTs,
+      'Sender: <@' + event.user + '> (' + event.user + ')',
+      '',
+      'Message:',
+      text,
+      '',
+      'Write a concise reply. The Slack bridge posts your final answer to the thread automatically. Do not call slack_send for this reply.',
+    ].join('\n');
+    try {
+      await ctx.sessionController.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text: prompt }] }, new AbortController().signal);
+      const result = await waitReply;
+      let reply = captured.text.trim();
+      if (!reply) {
+        const kind = result?.reason?.kind;
+        reply = kind === 'error' ? 'DSH could not complete the reply. Check the DSH session for details.' : '(No reply text.)';
+      }
+      for (const chunk of chunks(reply, 3800)) {
+        await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: chunk, unfurl_links: 'false', unfurl_media: 'false' });
+      }
+    } catch (err) {
+      log('warn', 'Slack reply failed:', err?.message || err);
+      try { await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: 'DSH error: ' + (err?.message || 'unknown error') }); } catch { /* ignore */ }
+    }
+  };
+  const onEvent = (event) => {
+    try {
+      const isMention = event.type === 'app_mention';
+      const isDm = event.type === 'message' && event.channel_type === 'im' && !event.subtype && !event.bot_id;
+      if (!isMention && !isDm) return;
+      if (event.bot_id || (botUserId && event.user === botUserId)) return;
+      if (allowed.size && !allowed.has(event.channel)) return;
+      const key = event.channel + ':' + event.ts;
+      if (seen.has(key)) return;
+      seen.add(key); if (seen.size > 500) seen.delete(seen.values().next().value);
+      const text = String(event.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
+      if (!text) return;
+      const threadTs = event.thread_ts || event.ts;
+      queue = queue.then(() => answer(event, text, threadTs)).catch((err) => log('error', 'Slack message handling failed:', err?.message || err));
+    } catch (err) { log('warn', 'Slack event error:', err?.message || err); }
+  };
+  ctx.effect(() => {
+    let alive = true;
+    let timer;
+    let socket;
+    const later = (ms) => { if (alive) timer = setTimeout(connect, ms); };
+    async function connect() {
+      if (!alive) return;
+      try {
+        const appToken = await readCredential(cfg.appTokenRef);
+        if (!appToken || appToken === PLACEHOLDER_APP) { later(20000); return; }
+        if (typeof WebSocket === 'undefined') { log('warn', 'WebSocket is not available in this runtime. Socket Mode is off.'); return; }
+        if (!botUserId) { const auth = await call('auth.test', {}); botUserId = auth.user_id; }
+        const open = await call('apps.connections.open', {}, cfg.appTokenRef);
+        const ws = new WebSocket(open.url);
+        socket = ws;
+        ws.addEventListener('open', () => log('info', 'Socket Mode connected.'));
+        ws.addEventListener('message', (ev) => {
+          let msg; try { msg = JSON.parse(String(ev.data)); } catch { return; }
+          if (msg.envelope_id) { try { ws.send(JSON.stringify({ envelope_id: msg.envelope_id })); } catch { /* ignore */ } }
+          if (msg.type === 'events_api' && msg.payload?.event) onEvent(msg.payload.event);
+          if (msg.type === 'disconnect') { try { ws.close(); } catch { /* ignore */ } }
+        });
+        ws.addEventListener('close', () => { if (socket === ws) socket = undefined; later(3000); });
+        ws.addEventListener('error', () => { /* close follows */ });
+      } catch (err) {
+        log('warn', 'Socket Mode connect failed:', err?.message || err);
+        later(15000);
+      }
+    }
+    connect();
+    return () => { alive = false; clearTimeout(timer); if (socket) { try { socket.close(); } catch { /* ignore */ } socket = undefined; } };
+  });
+}

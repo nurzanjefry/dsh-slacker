@@ -7,28 +7,42 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('connector manifest declares a patch and exports', () => {
+test('connector manifest declares the plugin entry, patch, and exports', () => {
   const pkg = JSON.parse(read('slack-connector/package.json'));
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
-  assert.ok(fs.existsSync(path.join(root, 'slack-connector', 'cordis.patch.yml')));
+  assert.equal(pkg.exports['.'], './index.js');
   assert.equal(pkg.exports['./icon'], './icon.svg');
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json');
+  assert.ok(fs.existsSync(path.join(root, 'slack-connector', 'index.js')));
+  assert.ok(fs.existsSync(path.join(root, 'slack-connector', 'cordis.patch.yml')));
 });
 
-test('server row uses stdio, the pinned server, and a credential reference', () => {
+test('plugin uses only official Slack APIs and no third-party packages', () => {
+  const code = read('slack-connector/index.js');
+  const pkg = JSON.parse(read('slack-connector/package.json'));
+  assert.match(code, /https:\/\/slack\.com\/api\//);
+  assert.match(code, /apps\.connections\.open/);
+  assert.match(code, /new WebSocket\(/);
+  const imports = [...code.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(imports.every((i) => i.startsWith('node:')), 'only node: imports allowed: ' + imports.join(', '));
+  assert.equal(pkg.dependencies, undefined);
+  assert.doesNotMatch(code, /slack-mcp-server|@slack\/socket-mode|@slack\/web-api/);
+});
+
+test('plugin row points at our own plugin and the credential references', () => {
   const patch = read('slack-connector/cordis.patch.yml');
-  assert.match(patch, /id: mcp-server-slack/);
-  assert.match(patch, /serverName: slack/);
-  assert.match(patch, /transport: stdio/);
-  assert.match(patch, /slack-mcp-server@1\.3\.0/);
-  assert.match(patch, /\$\{credential:SLACK_MCP_XOXB_TOKEN\}/);
-  assert.match(patch, /SLACK_MCP_ADD_MESSAGE_TOOL: 'true'/);
-  assert.doesNotMatch(patch, /xox[bpar]-[A-Za-z0-9-]{15,}/);
+  assert.match(patch, /id: slack-bridge/);
+  assert.match(patch, /name: '@local\/dsh-slack-mcp'/);
+  assert.match(patch, /botTokenRef: SLACK_MCP_XOXB_TOKEN/);
+  assert.match(patch, /appTokenRef: SLACK_MCP_APP_TOKEN/);
+  assert.match(patch, /allowPost: true/);
+  assert.doesNotMatch(patch, /mcp-server-slack|dsh-mcp-manager\/server|slack-mcp-server@/);
+  assert.doesNotMatch(patch, /xox[bpar]-[A-Za-z0-9-]{15,}|xapp-[A-Za-z0-9-]{15,}/);
 });
 
 test('locale points to an existing detail document and image', () => {
   const locale = JSON.parse(read('slack-connector/locale/en.json'));
-  assert.equal(locale.meta.title, 'Slack MCP');
+  assert.equal(locale.meta.title, 'Slack (official API)');
   assert.ok(locale.meta.description.length > 20);
   assert.equal(locale.meta.detail, 'docs/DETAIL.md');
   const detail = read('slack-connector/docs/DETAIL.md').trim();
@@ -45,18 +59,24 @@ test('icon is a small self-contained SVG without scripts or text elements', () =
   assert.doesNotMatch(icon, /<script|<style|<text|<image/i);
 });
 
-test('Slack bot manifest has the required scopes', () => {
+test('Slack bot manifest has the required scopes and Socket Mode events', () => {
   const manifest = read('slack-app/manifest.yml');
-  for (const scope of ['channels:history', 'channels:read', 'chat:write', 'reactions:write', 'users:read']) {
+  for (const scope of ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'reactions:write', 'users:read', 'im:history']) {
     assert.ok(manifest.includes('- ' + scope), 'missing scope ' + scope);
   }
+  assert.match(manifest, /socket_mode_enabled: true/);
+  assert.match(manifest, /app_mention/);
+  assert.match(manifest, /message\.im/);
 });
 
-test('Slack bot JSON manifest is valid and has the bot user', () => {
+test('Slack bot JSON manifest is valid and matches the YAML scopes', () => {
   const manifest = JSON.parse(read('slack-app/manifest.json'));
   assert.equal(manifest.display_information.name, 'DSH Connector');
   assert.equal(manifest.features.bot_user.display_name, 'DSH');
-  for (const scope of ['channels:history', 'channels:read', 'chat:write', 'users:read']) {
+  assert.equal(manifest.features.app_home.messages_tab_enabled, true);
+  assert.equal(manifest.settings.socket_mode_enabled, true);
+  assert.deepEqual(manifest.settings.event_subscriptions.bot_events, ['app_mention', 'message.im']);
+  for (const scope of ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'users:read', 'im:history']) {
     assert.ok(manifest.oauth_config.scopes.bot.includes(scope), 'missing scope ' + scope);
   }
 });
@@ -90,7 +110,7 @@ test('no Slack token shape in project text files', () => {
       if (entry.isDirectory()) { walk(full); continue; }
       if (entry.name.endsWith('.svg')) continue;
       const text = fs.readFileSync(full, 'utf8');
-      if (/xox[bpar]-[A-Za-z0-9-]{15,}/.test(text)) offenders.push(path.relative(root, full));
+      if (/xox[bpar]-[A-Za-z0-9-]{15,}|xapp-[A-Za-z0-9-]{15,}/.test(text)) offenders.push(path.relative(root, full));
     }
   };
   walk(root);

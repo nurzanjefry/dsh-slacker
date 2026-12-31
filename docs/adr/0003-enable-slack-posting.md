@@ -1,6 +1,6 @@
 # 0003: Enable Slack message posting in the connector bundle
 
-- Status: Accepted
+- Status: Superseded by ADR 0004
 - Date: 2026-12-31
 - Owners: user, DSH agent
 

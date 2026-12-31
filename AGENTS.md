@@ -20,7 +20,7 @@ This folder is the whole working area for the dsh-slacker project.
 | `docs/` | Standards and setup guides |
 | `docs/adr/` | Architecture decision records |
 | `docs/progress/` | Progress logs, one file per work date |
-| `slack-connector/` | DSH configuration-only bundle for the Slack MCP server |
+| `slack-connector/` | Our DSH Host plugin bundle for Slack (official Web API + Socket Mode) |
 | `slack-app/` | Slack app manifests |
 | `package.json` | Project metadata and npm scripts |
 | `tmp/` | Scratch and temporary files (ignored by Git) |
@@ -50,20 +50,22 @@ This folder is the whole working area for the dsh-slacker project.
 ## Checks
 
 - `npm test`: runs the tests in `tests/`. No token is needed.
-- `npm run check:slack`: starts the Slack MCP server and prints its tool list. It needs the Slack token in the credential store.
+- `npm run check:slack`: calls the official Slack Web API (`auth.test` and `conversations.list`). It needs the Slack bot token in the credential store.
 
 ## Secrets
 
 - Never commit Slack tokens, API keys, or other secrets.
-- The Slack bot token is stored in the DSH credential store: `C:\Users\nurza\.dsh\.credentials.yaml`, under `refs`, as `SLACK_MCP_XOXB_TOKEN`.
-- Reference the token with `${credential:SLACK_MCP_XOXB_TOKEN}`. Do not write the token value in this folder.
+- Slack tokens are stored in the DSH credential store: `C:\Users\nurza\.dsh\.credentials.yaml`, under `refs`:
+  - `SLACK_MCP_XOXB_TOKEN`: Bot User OAuth Token (`xoxb-...`).
+  - `SLACK_MCP_APP_TOKEN`: App-Level Token (`xapp-...`) with `connections:write` for Socket Mode.
+- The plugin reads them with `ctx.credentials.resolve`. Do not write the token values in this folder.
 - Do not echo token values in replies, logs, or commands.
 
 ## Slack connection
 
-- The Slack MCP server is the local bundle `slack-connector/` installed in the DSH desktop profile.
-- The profile row id is `mcp-server-slack` and the server name is `slack`.
-- Tools appear as `mcp__slack__<tool>` after the token is valid.
+- Slack is our own DSH Host plugin in `slack-connector/` (row `slack-bridge`). It uses only the official Slack Web API and Socket Mode. It has no npm dependencies.
+- Tools: `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, `slack_health`.
+- Slack mentions (`app_mention`) and DMs (`message.im`) wake the DSH session `slack-bridge`. The final answer posts in the Slack thread.
 - Setup guide: `docs/SLACK_SETUP.md`.
 
 ## Global memory
