@@ -12,6 +12,7 @@ __pycache__/
 # Scratch and temporary files
 tmp/
 scratch/
+downloads/
 *.tmp
 *.temp
 *.log

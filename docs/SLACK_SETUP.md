@@ -106,7 +106,7 @@ In Slack, mention `@DSH` in a channel or send a DM. The plugin wakes the DSH ses
 | `slack_replies` | Read a thread |
 | `slack_send` | Post a message to a channel or thread |
 | `slack_users` | Search users |
-| `slack_list_items` | Read items from a Slack List (project tracker). Needs `lists:read` |
+| `slack_list_items` | Read items from a Slack List (project tracker) as readable text. It resolves user names, flattens rich text, returns up to 120k chars, and gives `next_cursor` for more pages. Needs `lists:read` |
 | `slack_list_add_item`, `slack_list_update_item`, `slack_list_delete_item` | Add, update, or delete List items. Need `lists:write`; Lists need a paid Slack plan |
 | `slack_files_list` | List files shared in Slack. Needs `files:read` |
 | `slack_file_get` | Download a Slack file into `downloads/`. Needs `files:read` |

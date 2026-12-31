@@ -91,6 +91,26 @@ export function apply(ctx, config = {}) {
   const textOf = (message) => Array.isArray(message?.content)
     ? message.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('\n').trim()
     : '';
+  const richTextToText = (node) => {
+    if (node === null || node === undefined) return '';
+    if (typeof node === 'string') return node;
+    if (Array.isArray(node)) return node.map(richTextToText).join('');
+    if (typeof node === 'object') {
+      if (typeof node.text === 'string') return node.text;
+      if (Array.isArray(node.elements)) return node.elements.map(richTextToText).join('');
+      return '';
+    }
+    return String(node);
+  };
+  const clip = (text, max = 120000) => (text.length > max ? text.slice(0, max) + '\n(truncated at ' + max + ' chars; reduce limit or page with cursor)' : text);
+  const slackLinkText = (raw) => {
+    const v = String(raw || '').trim();
+    if (!v) return '';
+    if (v.startsWith('[') || v.startsWith('{')) {
+      try { const parsed = JSON.parse(v); return richTextToText(parsed).replace(/\s+/g, ' ').trim(); } catch { return v; }
+    }
+    return v;
+  };
   const toolOutput = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] };
 
   const schema = (properties, required = []) => ({
@@ -305,17 +325,38 @@ export function apply(ctx, config = {}) {
   // Tools: Slack Lists (project tracker). Needs the lists:read scope.
   ctx.tools.register(tool(
     'slack_list_items',
-    'Read items from a Slack List, for example a project tracker. Needs the lists:read scope.',
+    'Read items from a Slack List, for example a project tracker. Returns each item with readable field text, user names, and the next cursor. Needs the lists:read scope.',
     {
       list_id: { type: 'string', required: true, description: 'Slack List ID (starts with F).' },
       limit: { type: 'number', description: 'Maximum items (1-5000). Default 100.' },
-      cursor: { type: 'string', description: 'Pagination cursor.' },
+      cursor: { type: 'string', description: 'Pagination cursor from the previous call.' },
     }, ['list_id'],
     async (args) => {
       if (!args.list_id) throw new Error('list_id is required.');
+      const users = new Map();
+      try {
+        const data = await call('users.list', { limit: 200 });
+        for (const u of data.members || []) users.set(u.id, u.real_name || u.name || u.id);
+      } catch { /* user names are optional */ }
       const data = await call('slackLists.items.list', { list_id: args.list_id, limit: clamp(args.limit, 100, 1, 5000), cursor: args.cursor });
-      const text = JSON.stringify(data);
-      return text.length > 20000 ? text.slice(0, 20000) + '\n(truncated)' : text;
+      const items = data.items || [];
+      const lines = ['List ' + args.list_id + ': ' + items.length + ' item(s)'];
+      for (const item of items) {
+        lines.push('Item ' + item.id + ' | created ' + (item.date_created ? new Date(item.date_created * 1000).toISOString() : '') + ' | by ' + (users.get(item.created_by) || item.created_by || ''));
+        for (const f of item.fields || []) {
+          const label = [f.key ? 'key=' + f.key : '', f.column_id ? 'column_id=' + f.column_id : ''].filter(Boolean).join(' ');
+          let value;
+          if (typeof f.text === 'string' && f.text.trim()) value = f.text.replace(/\s+/g, ' ').trim();
+          else if (Array.isArray(f.user)) value = f.user.map((u) => users.get(u) || u).join(', ');
+          else if (typeof f.user === 'string' && f.user) value = users.get(f.user) || f.user;
+          else if (typeof f.value === 'boolean') value = String(f.value);
+          else value = slackLinkText(f.value).replace(/\s+/g, ' ').trim();
+          lines.push('  ' + label + ' = ' + value);
+        }
+      }
+      const cursor = data.response_metadata?.next_cursor || '';
+      lines.push(cursor ? 'next_cursor: ' + cursor : 'next_cursor: (none)');
+      return clip(lines.join('\n'));
     },
   ));
 
@@ -333,7 +374,7 @@ export function apply(ctx, config = {}) {
       const fields = JSON.parse(String(args.initial_fields));
       if (!Array.isArray(fields)) throw new Error('initial_fields must be a JSON array.');
       const data = await call('slackLists.items.create', { list_id: args.list_id, initial_fields: JSON.stringify(fields), parent_item_id: args.parent_item_id, duplicated_item_id: args.duplicated_item_id });
-      return JSON.stringify(data).slice(0, 20000);
+      return clip(JSON.stringify(data));
     },
   ));
   ctx.tools.register(tool(
@@ -347,7 +388,7 @@ export function apply(ctx, config = {}) {
       const cells = JSON.parse(String(args.cells));
       if (!Array.isArray(cells)) throw new Error('cells must be a JSON array.');
       const data = await call('slackLists.items.update', { list_id: args.list_id, cells: JSON.stringify(cells) });
-      return JSON.stringify(data).slice(0, 20000);
+      return clip(JSON.stringify(data));
     },
   ));
   ctx.tools.register(tool(
@@ -359,7 +400,7 @@ export function apply(ctx, config = {}) {
     }, ['list_id', 'item_id'],
     async (args) => {
       const data = await call('slackLists.items.delete', { list_id: args.list_id, id: args.item_id });
-      return JSON.stringify(data).slice(0, 4000);
+      return clip(JSON.stringify(data));
     },
   ));
 

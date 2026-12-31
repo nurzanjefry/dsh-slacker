@@ -31,6 +31,9 @@ test('plugin uses only official Slack APIs and no third-party packages', () => {
   assert.match(code, /files\.info/);
   assert.match(code, /slackLists\.items\.create/);
   assert.match(code, /slackLists\.items\.update/);
+  assert.match(code, /next_cursor/);
+  assert.match(code, /richTextToText/);
+  assert.doesNotMatch(code, /slice\(0, 20000\)/);
   assert.match(code, /xoxe\.xapp-/);
   assert.match(code, /grant_type: 'refresh_token'/);
   const imports = [...code.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
@@ -100,7 +103,7 @@ test('clickable start script checks credentials and starts DSH', () => {
 
 test('gitignore covers dependencies, secrets, and scratch files', () => {
   const entries = read('.gitignore').split(/\r?\n/);
-  for (const entry of ['node_modules/', 'tmp/', '.env', '.env.*', '.credentials.yaml', '.slack/', '.ptc-*', '.venv/']) {
+  for (const entry of ['node_modules/', 'tmp/', 'downloads/', '.env', '.env.*', '.credentials.yaml', '.slack/', '.ptc-*', '.venv/']) {
     assert.ok(entries.includes(entry), 'missing ignore entry ' + entry);
   }
 });

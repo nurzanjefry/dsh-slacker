@@ -69,6 +69,7 @@ This folder is the whole working area for the dsh-slacker project.
 - Tools: `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, `slack_list_items`, `slack_list_add_item`, `slack_list_update_item`, `slack_list_delete_item`, `slack_files_list`, `slack_file_get`, `slack_upload`, `slack_health`.
 - Slack replies stream into the thread: `chat.startStream` / `chat.appendStream` / `chat.stopStream` with `chat.update` for the final text. A placeholder message is the fallback.
 - Slack mentions (`app_mention`) and DMs (`message.im`) wake the DSH session `slack-bridge`. The final answer posts in the Slack thread.
+- Do not read the Slack tokens from the credential store to call Slack directly in a session. Use the `slack_*` tools. `slack_list_items` returns readable text for all items with a `next_cursor` when more pages exist.
 - Setup guide: `docs/SLACK_SETUP.md`.
 
 ## Slack workspace resources
