@@ -25,7 +25,8 @@
     "locale/*.json",
     "docs",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "list-utils.mjs"
   ],
   "dsh": {
     "bundle": {

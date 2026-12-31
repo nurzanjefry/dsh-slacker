@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildListRows, clip, renderListOutput, slackLinkText } from '../slack-connector/list-utils.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -19,6 +20,7 @@ test('connector manifest declares the plugin entry, patch, and exports', () => {
 
 test('plugin uses only official Slack APIs and no third-party packages', () => {
   const code = read('slack-connector/index.js');
+  const utils = read('slack-connector/list-utils.mjs');
   const pkg = JSON.parse(read('slack-connector/package.json'));
   assert.match(code, /https:\/\/slack\.com\/api\//);
   assert.match(code, /apps\.connections\.open/);
@@ -32,12 +34,18 @@ test('plugin uses only official Slack APIs and no third-party packages', () => {
   assert.match(code, /slackLists\.items\.create/);
   assert.match(code, /slackLists\.items\.update/);
   assert.match(code, /next_cursor/);
-  assert.match(code, /richTextToText/);
+  assert.match(utils, /richTextToText/);
+  assert.match(code, /renderListOutput/);
+  assert.ok(fs.existsSync(path.join(root, 'slack-connector', 'list-utils.mjs')));
+  assert.match(code, /ctx\.tools\.guard/);
+  assert.match(code, /only_open/);
+  assert.match(code, /updated_since/);
+  assert.match(code, /userMap/);
   assert.doesNotMatch(code, /slice\(0, 20000\)/);
   assert.match(code, /xoxe\.xapp-/);
   assert.match(code, /grant_type: 'refresh_token'/);
   const imports = [...code.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-  assert.ok(imports.every((i) => i.startsWith('node:')), 'only node: imports allowed: ' + imports.join(', '));
+  assert.ok(imports.every((i) => i.startsWith('node:') || i.startsWith('./')), 'only node: or local imports allowed: ' + imports.join(', '));
   assert.equal(pkg.dependencies, undefined);
   assert.doesNotMatch(code, /slack-mcp-server|@slack\/socket-mode|@slack\/web-api/);
 });
@@ -135,4 +143,79 @@ test('no Slack token shape in project text files', () => {
   };
   walk(root);
   assert.deepEqual(offenders, []);
+});
+
+const listUsers = new Map([['U1', 'Alice'], ['U2', 'Bob'], ['U3', 'Cara']]);
+const listItems = [
+  {
+    id: 'Rec1',
+    date_created: 1797497463,
+    updated_timestamp: 1797497463,
+    created_by: 'U1',
+    fields: [
+      { key: 'name', column_id: 'ColName', text: 'Application Security' },
+      { key: 'ColDesc', column_id: 'ColDesc', text: 'Who will do pentest? Post quantum encryption?' },
+      { key: 'todo_completed', column_id: 'Col00', value: false },
+      { key: 'people', column_id: 'ColPeople', user: 'U2' },
+    ],
+  },
+  {
+    id: 'Rec2',
+    date_created: 1700000000,
+    updated_timestamp: 1700000000,
+    created_by: 'U3',
+    fields: [
+      { key: 'name', column_id: 'ColName', text: 'Done item' },
+      { key: 'todo_completed', column_id: 'Col00', value: true },
+    ],
+  },
+];
+
+test('list filters inspect all fields before columns limit the shown fields', () => {
+  const byQuery = buildListRows(listItems, { users: listUsers, wanted: ['name'], query: 'QUANTUM' });
+  assert.equal(byQuery.length, 1);
+  assert.equal(byQuery[0].item.id, 'Rec1');
+  assert.deepEqual(byQuery[0].fields.map((f) => f.key), ['name']);
+  assert.equal(byQuery[0].fields[0].value, 'Application Security');
+  const open = buildListRows(listItems, { users: listUsers, wanted: ['name'], onlyOpen: true });
+  assert.deepEqual(open.map((r) => r.item.id), ['Rec1']);
+  const recent = buildListRows(listItems, { users: listUsers, since: Date.parse('2026-01-01T00:00:00Z') });
+  assert.deepEqual(recent.map((r) => r.item.id), ['Rec1']);
+  const people = buildListRows(listItems, { users: listUsers, wanted: ['ColPeople'] });
+  assert.equal(people[0].fields[0].value, 'Bob');
+});
+
+test('list output supports text, csv, and json with paging details', () => {
+  const rows = buildListRows(listItems, { users: listUsers, wanted: ['name', 'todo_completed', 'people'], onlyOpen: true });
+  const csv = renderListOutput({ listId: 'F1', rows, scanned: 2, next: '', format: 'csv', users: listUsers });
+  assert.match(csv, /^"item_id","created","created_by","name","todo_completed","people"\n/);
+  assert.ok(csv.includes(new Date(listItems[0].date_created * 1000).toISOString()));
+  assert.match(csv, /"Alice","Application Security","false","Bob"/);
+  const json = JSON.parse(renderListOutput({ listId: 'F1', rows, scanned: 2, next: 'cursor-2', format: 'json', users: listUsers }));
+  assert.equal(json.count, 1);
+  assert.equal(json.scanned, 2);
+  assert.equal(json.next_cursor, 'cursor-2');
+  assert.equal(json.items[0].created_by, 'Alice');
+  assert.equal(json.items[0].fields.find((f) => f.key === 'name').value, 'Application Security');
+  const text = renderListOutput({ listId: 'F1', rows, scanned: 2, next: 'cursor-2', capped: true, format: 'text', users: listUsers });
+  assert.match(text, /^List F1: 1 item\(s\) shown of 2 scanned/);
+  assert.match(text, /key=name column_id=ColName = Application Security/);
+  assert.match(text, /next_cursor: cursor-2/);
+  assert.match(text, /Stopped at the all=true cap/);
+  const last = renderListOutput({ listId: 'F1', rows, scanned: 1, next: '', format: 'text', users: listUsers });
+  assert.match(last, /next_cursor: \(none\)/);
+});
+
+test('list output flattens rich text and escapes CSV quotes', () => {
+  const rich = JSON.stringify([{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text: 'He said "hi"' }] }] }]);
+  assert.equal(slackLinkText(rich), 'He said "hi"');
+  const rows = [{
+    item: { id: 'Rec3', created_by: 'U2' },
+    created: 0,
+    fields: [{ key: 'note', column_id: 'ColNote', label: 'note', value: 'He said "hi"' }],
+  }];
+  const csv = renderListOutput({ listId: 'F2', rows, scanned: 1, next: '', format: 'csv', users: listUsers });
+  assert.match(csv, /"He said ""hi"""/);
+  assert.equal(clip('abcdef', 3), 'abc\n(truncated at 3 chars; reduce limit or page with cursor)');
+  assert.equal(clip('abc', 3), 'abc');
 });

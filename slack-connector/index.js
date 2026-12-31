@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildListRows, clip, renderListOutput } from './list-utils.mjs';
 
 export const name = 'slack-bridge';
 export const inject = ['tools', 'credentials', 'sessionController'];
@@ -54,7 +55,10 @@ export function apply(ctx, config = {}) {
     }
     return data;
   };
+  const channelCache = new Map();
   const listChannels = async (types = 'public_channel,private_channel') => {
+    const hit = channelCache.get(types);
+    if (hit && Date.now() - hit.at < 300000) return hit.list;
     const out = [];
     let cursor;
     for (let page = 0; page < 20; page++) {
@@ -63,6 +67,7 @@ export function apply(ctx, config = {}) {
       cursor = data.response_metadata?.next_cursor;
       if (!cursor) break;
     }
+    channelCache.set(types, { at: Date.now(), list: out });
     return out;
   };
   const resolveChannel = async (input) => {
@@ -91,26 +96,23 @@ export function apply(ctx, config = {}) {
   const textOf = (message) => Array.isArray(message?.content)
     ? message.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('\n').trim()
     : '';
-  const richTextToText = (node) => {
-    if (node === null || node === undefined) return '';
-    if (typeof node === 'string') return node;
-    if (Array.isArray(node)) return node.map(richTextToText).join('');
-    if (typeof node === 'object') {
-      if (typeof node.text === 'string') return node.text;
-      if (Array.isArray(node.elements)) return node.elements.map(richTextToText).join('');
-      return '';
-    }
-    return String(node);
+  let usersCache = { at: 0, map: new Map() };
+  const userMap = async () => {
+    if (usersCache.map.size && Date.now() - usersCache.at < 300000) return usersCache.map;
+    const map = new Map();
+    try {
+      let cursor;
+      for (let page = 0; page < 5; page++) {
+        const data = await call('users.list', { limit: 200, cursor });
+        for (const u of data.members || []) map.set(u.id, u.real_name || u.name || u.id);
+        cursor = data.response_metadata?.next_cursor;
+        if (!cursor) break;
+      }
+    } catch { /* names are optional */ }
+    usersCache = { at: Date.now(), map };
+    return map;
   };
-  const clip = (text, max = 120000) => (text.length > max ? text.slice(0, max) + '\n(truncated at ' + max + ' chars; reduce limit or page with cursor)' : text);
-  const slackLinkText = (raw) => {
-    const v = String(raw || '').trim();
-    if (!v) return '';
-    if (v.startsWith('[') || v.startsWith('{')) {
-      try { const parsed = JSON.parse(v); return richTextToText(parsed).replace(/\s+/g, ' ').trim(); } catch { return v; }
-    }
-    return v;
-  };
+
   const toolOutput = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] };
 
   const schema = (properties, required = []) => ({
@@ -151,6 +153,19 @@ export function apply(ctx, config = {}) {
     })().finally(() => { refreshInFlight = null; });
     return refreshInFlight;
   };
+
+  ctx.tools.guard((exec) => {
+    try {
+      const name = String(exec?.name ?? exec?.definition?.name ?? '');
+      if (!name || name === 'run_code') return undefined;
+      const raw = exec?.arguments ?? exec?.args ?? exec?.input ?? exec?.params ?? {};
+      const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
+      if (/\.credentials\.yaml|SLACK_MCP_XOXB_TOKEN|SLACK_MCP_APP_TOKEN|SLACK_MCP_APP_REFRESH_TOKEN|SLACK_MCP_CLIENT_SECRET/i.test(text)) {
+        return 'Blocked: do not read or change the DSH credential store in a tool call. Use the slack_* tools.';
+      }
+    } catch { /* ignore */ }
+    return undefined;
+  });
 
   // Tools: official Slack Web API.
   ctx.tools.register(tool(
@@ -325,38 +340,71 @@ export function apply(ctx, config = {}) {
   // Tools: Slack Lists (project tracker). Needs the lists:read scope.
   ctx.tools.register(tool(
     'slack_list_items',
-    'Read items from a Slack List, for example a project tracker. Returns each item with readable field text, user names, and the next cursor. Needs the lists:read scope.',
+    'Read items from a Slack List, for example a project tracker. Returns readable field text and user names. Optional filters: query, columns, only_open, updated_since. Use all=true or cursor to page. Use save=true to write the full result (text, csv, or json) to downloads/ and get the file path.',
     {
       list_id: { type: 'string', required: true, description: 'Slack List ID (starts with F).' },
-      limit: { type: 'number', description: 'Maximum items (1-5000). Default 100.' },
+      limit: { type: 'number', description: 'Items per page (1-5000). Default 100.' },
       cursor: { type: 'string', description: 'Pagination cursor from the previous call.' },
+      all: { type: 'boolean', description: 'Fetch all pages (up to 20 pages or 5000 items).' },
+      query: { type: 'string', description: 'Case-insensitive text filter over item field values and user names.' },
+      columns: { type: 'string', description: 'Comma-separated field keys or column IDs to include.' },
+      only_open: { type: 'boolean', description: 'Skip items whose todo_completed field is true.' },
+      updated_since: { type: 'string', description: 'ISO date or Unix time. Keep items updated or created after this time.' },
+      format: { type: 'string', description: 'Output format: text (default), csv, or json.' },
+      save: { type: 'boolean', description: 'Write the result to downloads/ and return the path and a summary.' },
+      filename: { type: 'string', description: 'Optional file name for save=true.' },
     }, ['list_id'],
     async (args) => {
       if (!args.list_id) throw new Error('list_id is required.');
-      const users = new Map();
-      try {
-        const data = await call('users.list', { limit: 200 });
-        for (const u of data.members || []) users.set(u.id, u.real_name || u.name || u.id);
-      } catch { /* user names are optional */ }
-      const data = await call('slackLists.items.list', { list_id: args.list_id, limit: clamp(args.limit, 100, 1, 5000), cursor: args.cursor });
-      const items = data.items || [];
-      const lines = ['List ' + args.list_id + ': ' + items.length + ' item(s)'];
-      for (const item of items) {
-        lines.push('Item ' + item.id + ' | created ' + (item.date_created ? new Date(item.date_created * 1000).toISOString() : '') + ' | by ' + (users.get(item.created_by) || item.created_by || ''));
-        for (const f of item.fields || []) {
-          const label = [f.key ? 'key=' + f.key : '', f.column_id ? 'column_id=' + f.column_id : ''].filter(Boolean).join(' ');
-          let value;
-          if (typeof f.text === 'string' && f.text.trim()) value = f.text.replace(/\s+/g, ' ').trim();
-          else if (Array.isArray(f.user)) value = f.user.map((u) => users.get(u) || u).join(', ');
-          else if (typeof f.user === 'string' && f.user) value = users.get(f.user) || f.user;
-          else if (typeof f.value === 'boolean') value = String(f.value);
-          else value = slackLinkText(f.value).replace(/\s+/g, ' ').trim();
-          lines.push('  ' + label + ' = ' + value);
-        }
+      const users = await userMap();
+      const format = String(args.format || 'text').toLowerCase();
+      if (!['text', 'csv', 'json'].includes(format)) throw new Error('format must be text, csv, or json.');
+      const wanted = args.columns ? String(args.columns).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean) : null;
+      const query = args.query ? String(args.query).toLowerCase() : '';
+      let since = 0;
+      if (args.updated_since) {
+        const raw = String(args.updated_since).trim();
+        const num = Number(raw);
+        const parsed = Number.isFinite(num) ? (num < 1e12 ? num * 1000 : num) : Date.parse(raw);
+        if (!Number.isFinite(parsed)) throw new Error('updated_since must be an ISO date or Unix time.');
+        since = parsed;
       }
-      const cursor = data.response_metadata?.next_cursor || '';
-      lines.push(cursor ? 'next_cursor: ' + cursor : 'next_cursor: (none)');
-      return clip(lines.join('\n'));
+      const perPage = clamp(args.limit, 100, 1, 5000);
+      const collected = [];
+      let scanned = 0;
+      let cursor = args.cursor;
+      let next = '';
+      let pages = 0;
+      let capped = false;
+      while (true) {
+        const data = await call('slackLists.items.list', { list_id: args.list_id, limit: perPage, cursor });
+        const pageItems = data.items || [];
+        scanned += pageItems.length;
+        collected.push(...pageItems);
+        next = data.response_metadata?.next_cursor || '';
+        pages++;
+        if (!args.all || !next || pages >= 20 || collected.length >= 5000) { if (args.all && next && (pages >= 20 || collected.length >= 5000)) capped = true; break; }
+        cursor = next;
+      }
+      const rows = buildListRows(collected, {
+        users,
+        wanted,
+        query,
+        onlyOpen: args.only_open === true || args.only_open === 'true',
+        since,
+      });
+      const output = renderListOutput({ listId: args.list_id, rows, scanned, next, capped, format, users });
+      if (args.save) {
+        const ext = format === 'csv' ? 'csv' : format === 'json' ? 'json' : 'txt';
+        const dir = path.join(cfg.cwd || process.cwd(), 'downloads');
+        fs.mkdirSync(dir, { recursive: true });
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const name = String(args.filename || ('slack-list-' + args.list_id + '-' + stamp + '.' + ext)).replace(/[\\/:*?"<>|]/g, '_');
+        const target = path.join(dir, name);
+        fs.writeFileSync(target, output, 'utf8');
+        return JSON.stringify({ ok: true, path: target, items: rows.length, scanned, format, next_cursor: next || null, bytes: Buffer.byteLength(output) });
+      }
+      return clip(output);
     },
   ));
 
@@ -460,6 +508,7 @@ export function apply(ctx, config = {}) {
       '',
       'Write a concise reply. The Slack bridge posts your final answer to the thread automatically. Do not call slack_send for this reply.',
       'Slack Lists and files can be found with slack_files_list. Do not ask the user for a list ID when the name is known.',
+      'Do not read the DSH credential store or call the Slack API directly. Use the slack_* tools (slack_files_list, slack_list_items, slack_history, slack_send, slack_upload).',
     ].join('\n');
 
     let streamTs;
