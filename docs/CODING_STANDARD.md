@@ -109,7 +109,7 @@ Use Python only when a task needs it.
 
 ## 10. Security and secrets
 
-- Store a secret only in the DSH credential store (`C:\Users\nurza\.dsh\.credentials.yaml`) or in a local `.env` file that Git ignores.
+- Store a secret only in the DSH credential store (`~/.dsh/.credentials.yaml`; on Windows: `C:\Users\<you>\.dsh\.credentials.yaml`) or in a local `.env` file that Git ignores.
 - Reference a stored secret with `${credential:NAME}`.
 - Request the minimum Slack scopes that the task needs. Read `docs/SLACK_SETUP.md` for the scope list.
 - If a token leaks, revoke it in the Slack app and store a new token.

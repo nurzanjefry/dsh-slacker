@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildListRows, clip, renderListOutput, slackLinkText } from '../slack-connector/list-utils.mjs';
 import { credentialGuardReason } from '../slack-connector/guard-utils.mjs';
+import { resolveCwd } from '../slack-connector/path-utils.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -233,4 +234,32 @@ test('credential guard blocks the credential store but allows docs that mention 
   assert.match(credentialGuardReason({ name: 'apply_patch', arguments: { input: '*** Begin Patch\n*** Update File: C:\\Users\\me\\.dsh\\.credentials.yaml\n@@\n-x\n+y\n*** End Patch' } }) || '', /Blocked/);
   assert.equal(credentialGuardReason({ name: 'apply_patch', arguments: { input: '*** Begin Patch\n*** Update File: README.md\n@@\n-credential store\n+~/.dsh/.credentials.yaml\n*** End Patch' } }), undefined);
   assert.equal(credentialGuardReason({ name: 'slack_health', arguments: {} }), undefined);
+});
+
+test('plugin cwd is relative to the slack-connector folder', () => {
+  const patch = read('slack-connector/cordis.patch.yml');
+  assert.match(patch, /cwd: '\.\.'/);
+  assert.doesNotMatch(patch, /[A-Za-z]:[\\/]/);
+  const base = path.join(root, 'slack-connector');
+  assert.equal(resolveCwd('..', base), root);
+  assert.equal(resolveCwd('.', base), base);
+  assert.equal(resolveCwd(undefined, base), undefined);
+  assert.equal(resolveCwd('', base), undefined);
+});
+
+test('public docs do not contain personal Windows paths', () => {
+  const files = [
+    'AGENTS.md',
+    'README.md',
+    'docs/SLACK_SETUP.md',
+    'docs/CODING_STANDARD.md',
+    'docs/adr/0001-slack-mcp-stdio-bot-token.md',
+    'docs/adr/0002-workspace-layout-and-standards.md',
+    'docs/credentials.example.yaml',
+    'docs/progress/2026-12-31.md',
+    'slack-connector/cordis.patch.yml',
+  ];
+  for (const file of files) {
+    assert.doesNotMatch(read(file), /C:[\\/]Users[\\/](?!<you>)[^\\/\\s]+/i, file);
+  }
 });

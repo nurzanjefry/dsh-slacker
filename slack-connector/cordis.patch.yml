@@ -9,4 +9,5 @@
         appTokenRef: SLACK_MCP_APP_TOKEN
         allowPost: true
         sessionId: slack-bridge
-        cwd: 'C:/Users/nurza/Documents/04-Personal/06-Project/dsh-slacker'
+        # Relative to the slack-connector/ folder. '..' is the repo root.
+        cwd: '..'

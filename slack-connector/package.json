@@ -27,7 +27,8 @@
     "icon.svg",
     "README.md",
     "list-utils.mjs",
-    "guard-utils.mjs"
+    "guard-utils.mjs",
+    "path-utils.mjs"
   ],
   "dsh": {
     "bundle": {

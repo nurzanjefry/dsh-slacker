@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildListRows, clip, renderListOutput } from './list-utils.mjs';
 import { credentialGuardReason } from './guard-utils.mjs';
+import { resolveCwd } from './path-utils.mjs';
 
 export const name = 'slack-bridge';
 export const inject = ['tools', 'credentials', 'sessionController'];
@@ -25,6 +26,7 @@ export function apply(ctx, config = {}) {
     allowedChannels: [],
     ...config,
   };
+  cfg.cwd = resolveCwd(config.cwd);
   const allowed = new Set((Array.isArray(cfg.allowedChannels) ? cfg.allowedChannels : String(cfg.allowedChannels || '').split(','))
     .map((s) => String(s).trim()).filter(Boolean));
   let socketState = 'off';

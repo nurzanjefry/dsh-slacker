@@ -25,7 +25,7 @@ This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web AP
 ## Step 1: Install the DSH bundle
 
 1. Copy the `slack-connector/` folder to a permanent location on your machine.
-2. In `slack-connector/cordis.patch.yml`, set `cwd` to the project folder where the DSH bridge session should work. The copy in this repository contains the author's path; change it to your path.
+2. In `slack-connector/cordis.patch.yml`, set `cwd` to the project folder where the DSH bridge session should work. Use a path relative to the `slack-connector/` folder. The default value `..` is the repo root. The plugin resolves it to an absolute path before it starts the bridge session.
 3. Open DSH **Plugins** > **Add plugin** and select the `slack-connector/` folder. Or ask the DSH agent to run `plugin_manager` action `install_bundle` with the absolute path of that folder.
 4. Enable the bundle **Slack (official API)** (`@local/dsh-slack-mcp`). After a config change, reload the bundle.
 

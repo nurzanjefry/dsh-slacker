@@ -4,7 +4,7 @@ This folder is the whole working area for the dsh-slacker project.
 
 ## Folder and artifact rules
 
-- Work only in this folder: `C:\Users\nurza\Documents\04-Personal\06-Project\dsh-slacker`.
+- Work only in this repository folder.
 - Do not use a temporary workspace or another folder for project work.
 - Save every deliverable in this folder: code, docs, config, manifests, and exports.
 - Scratch and temporary files are the only exception. Put them in `tmp/`. Do not commit them.
@@ -55,7 +55,7 @@ This folder is the whole working area for the dsh-slacker project.
 ## Secrets
 
 - Never commit Slack tokens, API keys, or other secrets.
-- Slack tokens are stored in the DSH credential store: `C:\Users\nurza\.dsh\.credentials.yaml`, under `refs`:
+- Slack tokens are stored in the DSH credential store: `~/.dsh/.credentials.yaml` (on Windows: `C:\Users\<you>\.dsh\.credentials.yaml`), under `refs`:
   - `SLACK_MCP_XOXB_TOKEN`: Bot User OAuth Token (`xoxb-...`).
   - `SLACK_MCP_APP_TOKEN`: App-Level Token (`xapp-...`, or rotating `xoxe.xapp-...`) with `connections:write` for Socket Mode.
   - `SLACK_MCP_APP_REFRESH_TOKEN`, `SLACK_MCP_CLIENT_ID`, `SLACK_MCP_CLIENT_SECRET`: needed only when app-level token rotation is on. The plugin refreshes the token with `oauth.v2.access` and writes the new tokens back with `ctx.credentials.set`.
@@ -81,4 +81,4 @@ This folder is the whole working area for the dsh-slacker project.
 
 ## Global memory
 
-- The user's global communication preference is saved in `C:\Users\nurza\.dsh\AGENTS.md`.
+- The user's global communication preference is saved in `~/.dsh/AGENTS.md`.
