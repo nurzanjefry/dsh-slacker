@@ -418,6 +418,7 @@ export function apply(ctx, config = {}) {
       text,
       '',
       'Write a concise reply. The Slack bridge posts your final answer to the thread automatically. Do not call slack_send for this reply.',
+      'Slack Lists and files can be found with slack_files_list. Do not ask the user for a list ID when the name is known.',
     ].join('\n');
 
     let streamTs;
