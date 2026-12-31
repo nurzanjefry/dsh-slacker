@@ -36,6 +36,13 @@ Easy start: double-click **Start Slack Bot** on the Desktop, or `Start-Slack-Bot
 
 Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md).
 
+## How to use
+
+- **Slack to DSH:** in Slack, mention the bot in a channel or send it a DM. Its handle on this host is `dsh_agent`; the manifest sets the display name **DSH**. DSH answers in the same thread. DSH must stay open.
+- **DSH to Slack:** ask in DSH, for example "List the Slack channels", "Read the last 20 messages in #ai-webteam-file", or "Reply in that thread: ...".
+- **Check:** run `slack_health` in DSH. It shows `socketMode: connected` when two-way chat works.
+- **Stop:** close DSH, or turn off the **Slack (official API)** plugin in **Plugins**.
+
 ## Folder map
 
 | Path | Content |
@@ -49,6 +56,7 @@ Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md).
 | `docs/progress/` | Progress logs, one file per work date |
 | `slack-connector/` | DSH Host plugin and bundle for Slack (official Web API + Socket Mode) |
 | `slack-app/` | Slack app manifests |
+| `Start-Slack-Bot.cmd` | Clickable start script: checks credentials and starts DSH |
 | `package.json` | Project metadata and npm scripts |
 | `tmp/` | Scratch and temporary files (not committed) |
 
