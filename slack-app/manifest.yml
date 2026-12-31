@@ -1,7 +1,6 @@
 display_information:
-  name: DSH Slack
-  description: Slack MCP connection for DeepSeek Harness
-  background_color: "#1f2937"
+  name: DSH Connector
+  description: Slack access for DeepSeek Harness
 features:
   bot_user:
     display_name: DSH
@@ -23,7 +22,3 @@ oauth_config:
       - users:read
       - chat:write
       - usergroups:read
-settings:
-  org_deploy_enabled: false
-  socket_mode_enabled: false
-  token_rotation_enabled: false

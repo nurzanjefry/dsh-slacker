@@ -51,6 +51,15 @@ test('Slack bot manifest has the required scopes', () => {
   }
 });
 
+test('Slack bot JSON manifest is valid and has the bot user', () => {
+  const manifest = JSON.parse(read('slack-app/manifest.json'));
+  assert.equal(manifest.display_information.name, 'DSH Connector');
+  assert.equal(manifest.features.bot_user.display_name, 'DSH');
+  for (const scope of ['channels:history', 'channels:read', 'chat:write', 'users:read']) {
+    assert.ok(manifest.oauth_config.scopes.bot.includes(scope), 'missing scope ' + scope);
+  }
+});
+
 test('no Slack token shape in project text files', () => {
   const skip = new Set(['.git', 'node_modules', 'tmp']);
   const offenders = [];

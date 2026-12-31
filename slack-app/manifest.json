@@ -1,0 +1,32 @@
+{
+  "display_information": {
+    "name": "DSH Connector",
+    "description": "Slack access for DeepSeek Harness"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "DSH",
+      "always_online": false
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "channels:history",
+        "channels:read",
+        "channels:join",
+        "groups:history",
+        "groups:read",
+        "im:history",
+        "im:read",
+        "im:write",
+        "mpim:history",
+        "mpim:read",
+        "mpim:write",
+        "users:read",
+        "chat:write",
+        "usergroups:read"
+      ]
+    }
+  }
+}

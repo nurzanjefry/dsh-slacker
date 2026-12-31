@@ -30,10 +30,12 @@ The row uses the reference `${credential:SLACK_MCP_XOXB_TOKEN}`. The token value
 1. Open <https://api.slack.com/apps>.
 2. Select **Create New App** > **From a manifest**.
 3. Select your workspace.
-4. Paste the content of `slack-app/manifest.yml`, or upload the file.
+4. Paste the full content of `slack-app/manifest.json` in the **JSON** tab. If you prefer YAML, paste `slack-app/manifest.yml` in the **YAML** tab. Do not paste the file path or the link.
 5. Select **Create**.
 
-The manifest sets the app name **DSH Slack** and the bot name **DSH**. It requests these bot scopes: `channels:history`, `channels:read`, `channels:join`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `mpim:history`, `mpim:read`, `mpim:write`, `users:read`, `chat:write`, and `usergroups:read`.
+The manifest sets the app name **DSH Connector** and the bot name **DSH**. It requests these bot scopes: `channels:history`, `channels:read`, `channels:join`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `mpim:history`, `mpim:read`, `mpim:write`, `users:read`, `chat:write`, and `usergroups:read`.
+
+If Slack shows **We can't translate a manifest with errors**, use the JSON file and the JSON tab. Paste the full file with no edits. If the error stays, send the red error text under the message.
 
 ### Step 2: Install the app and copy the bot token
 

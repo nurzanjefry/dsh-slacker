@@ -17,7 +17,7 @@ Slack connection for DeepSeek Harness (DSH) on Windows, plus the project standar
 
 ## Quick start
 
-1. Create a Slack app from `slack-app/manifest.yml` at <https://api.slack.com/apps>.
+1. Create a Slack app from `slack-app/manifest.json` (or `slack-app/manifest.yml`) at <https://api.slack.com/apps>.
 2. Install the app to your workspace. Copy the Bot User OAuth Token (`xoxb-...`).
 3. Store the token in the DSH credential store as `SLACK_MCP_XOXB_TOKEN`. Paste it to the agent, or add it to the credentials file yourself.
 4. Invite the bot to the channels it must read: `/invite @DSH`.

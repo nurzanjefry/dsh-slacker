@@ -1,9 +1,8 @@
 # Optional manifest for a user token (xoxp). Use it only if you switch the
 # connector row from SLACK_MCP_XOXB_TOKEN to SLACK_MCP_XOXP_TOKEN.
 display_information:
-  name: DSH Slack User
-  description: Slack MCP connection for DeepSeek Harness with a user token
-  background_color: "#1f2937"
+  name: DSH Connector User
+  description: Slack access for DeepSeek Harness with a user token
 oauth_config:
   scopes:
     user:
@@ -23,7 +22,3 @@ oauth_config:
       - search:read
       - usergroups:read
       - usergroups:write
-settings:
-  org_deploy_enabled: false
-  socket_mode_enabled: false
-  token_rotation_enabled: false
