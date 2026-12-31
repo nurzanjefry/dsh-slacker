@@ -76,7 +76,7 @@ This folder is the whole working area for the dsh-slacker project.
 
 - **Project tracker**: Slack List `F0CU88LGTG8` (title "Project tracker") in `#ai-webteam-file` (`C0CTDMFF0P4`). Read it with `slack_list_items`. `slack_files_list` shows it as a file named "Project tracker".
 - **Project overview**: Quip file `F0CTHJ8TQ2G` (title "Project overview"). Download it with `slack_file_get`.
-- To create a document from the tracker, read the list, then write the file into this repo (for example `docs/SDLC.md`). Use `slack_upload` to post the file back to Slack.
+- To create a document from the tracker, read the list, then write the file into this repo (for example `downloads/SDLC.md`, which is ignored by Git). Use `slack_upload` to post the file back to Slack.
 - Do not ask the user for the list ID when the name is known. Use `slack_files_list` and match the title "Project tracker".
 
 ## Global memory
