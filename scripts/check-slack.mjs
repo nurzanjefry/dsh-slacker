@@ -16,6 +16,8 @@ for (const key of Object.keys(childEnv)) {
   if (/^SLACK_MCP_XOX/.test(key) && key !== found.variable) delete childEnv[key];
 }
 childEnv[found.variable] = found.token;
+// Match the connector row: posting is enabled unless the caller overrides it.
+childEnv.SLACK_MCP_ADD_MESSAGE_TOOL = process.env.SLACK_MCP_ADD_MESSAGE_TOOL || 'true';
 
 const command = 'npx -y slack-mcp-server@1.3.0 --transport stdio';
 const child = spawn(command, { env: childEnv, stdio: ['pipe', 'pipe', 'pipe'], shell: true, windowsHide: true });
