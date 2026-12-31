@@ -142,6 +142,7 @@ To disable posting, set `allowPost: false`. The two-way bridge needs posting to 
 ## Start, stop, and restart
 
 - The Slack bot runs inside DeepSeek Harness (the DSH desktop app). Start **DeepSeek Harness** to start the bot.
+- Easy start: double-click the Desktop shortcut **Start Slack Bot**, or double-click `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH. The shortcut is a convenience file outside this folder; delete it if you do not want it.
 - You do not start a separate server. The `@local/dsh-slack-mcp` bundle is enabled in the desktop profile. When DSH opens, the plugin loads and opens the Socket Mode connection.
 - The bot answers only while DSH is running. If DSH is closed, Slack messages get no reply.
 - To stop the bot: turn off the **Slack (official API)** plugin in **Plugins**, or close DSH.

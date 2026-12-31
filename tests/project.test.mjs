@@ -84,6 +84,13 @@ test('Slack bot JSON manifest is valid and matches the YAML scopes', () => {
   }
 });
 
+test('clickable start script checks credentials and starts DSH', () => {
+  const cmd = read('Start-Slack-Bot.cmd');
+  assert.match(cmd, /node scripts\\check-slack\.mjs/);
+  assert.match(cmd, /DeepSeek Harness\.exe/);
+  assert.match(cmd, /start "" "%DSH_EXE%"/);
+});
+
 test('gitignore covers dependencies, secrets, and scratch files', () => {
   const entries = read('.gitignore').split(/\r?\n/);
   for (const entry of ['node_modules/', 'tmp/', '.env', '.env.*', '.credentials.yaml', '.slack/', '.ptc-*', '.venv/']) {

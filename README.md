@@ -32,6 +32,8 @@ Connect Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket
 5. Invite the bot to channels with `/invite @DSH`, or open a DM with it.
 6. Ask DSH to run `slack_health`. Mention `@DSH` in Slack or send a DM to test two-way chat.
 
+Easy start: double-click **Start Slack Bot** on the Desktop, or `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH; the bot connects inside DSH.
+
 Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md).
 
 ## Folder map
