@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Slack MCP",
+    "description": "Connects the Slack MCP server over stdio with the bot token stored as SLACK_MCP_XOXB_TOKEN. Adds Slack channel, message, and user tools with names like mcp__slack__channels_list. The bot must be a member of each channel it reads. Posting stays off until the row config sets SLACK_MCP_ADD_MESSAGE_TOOL.",
+    "detail": "docs/DETAIL.md"
+  }
+}

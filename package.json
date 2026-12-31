@@ -1,0 +1,11 @@
+{
+  "name": "dsh-slacker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Slack MCP connection for DeepSeek Harness, with project standards, ADRs, and progress logs.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check:slack": "node scripts/check-slack.mjs"
+  }
+}
