@@ -5,7 +5,7 @@ This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web AP
 ## Result
 
 - DSH → Slack tools: `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, and `slack_health`.
-- Slack → DSH: a mention (`@DSH`) or a direct message in Slack wakes the DSH session `slack-bridge`. The final answer posts in the Slack thread.
+- Slack → DSH: a mention (`@DSH`) or a direct message in Slack wakes the DSH session `slack-bridge`. A `DSH is working...` message appears at once, the reply streams into the thread, and the final answer replaces the streamed text.
 
 ## How it works
 
@@ -27,7 +27,7 @@ This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web AP
 2. Open the app **DSH Connector** (or create it with **Create New App** > **From a manifest**).
 3. Open **App Manifest**. Paste the content of `slack-app/manifest.yml` (YAML tab) or `slack-app/manifest.json` (JSON tab). Select **Save**.
 
-The manifest adds these items to the earlier version: the `app_mentions:read` scope, Socket Mode on, the `app_mention` and `message.im` events, and the Messages tab for DMs.
+The manifest adds these items to the earlier version: the `app_mentions:read` and `lists:read` scopes, Socket Mode on, the `app_mention` and `message.im` events, and the Messages tab for DMs.
 
 4. Open **OAuth & Permissions** and select **Reinstall to Workspace** to apply the new scopes.
 
@@ -104,6 +104,7 @@ In Slack, mention `@DSH` in a channel or send a DM. The plugin wakes the DSH ses
 | `slack_replies` | Read a thread |
 | `slack_send` | Post a message to a channel or thread |
 | `slack_users` | Search users |
+| `slack_list_items` | Read items from a Slack List (project tracker). Needs the `lists:read` scope |
 
 ## Message posting
 

@@ -31,6 +31,7 @@
         "mpim:write",
         "users:read",
         "chat:write",
+        "lists:read",
         "reactions:write",
         "usergroups:read"
       ]

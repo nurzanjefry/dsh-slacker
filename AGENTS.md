@@ -66,7 +66,8 @@ This folder is the whole working area for the dsh-slacker project.
 ## Slack connection
 
 - Slack is our own DSH Host plugin in `slack-connector/` (row `slack-bridge`). It uses only the official Slack Web API and Socket Mode. It has no npm dependencies.
-- Tools: `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, `slack_health`.
+- Tools: `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, `slack_list_items`, `slack_health`.
+- Slack replies stream into the thread: `chat.startStream` / `chat.appendStream` / `chat.stopStream` with `chat.update` for the final text. A placeholder message is the fallback.
 - Slack mentions (`app_mention`) and DMs (`message.im`) wake the DSH session `slack-bridge`. The final answer posts in the Slack thread.
 - Setup guide: `docs/SLACK_SETUP.md`.
 

@@ -24,6 +24,9 @@ test('plugin uses only official Slack APIs and no third-party packages', () => {
   assert.match(code, /apps\.connections\.open/);
   assert.match(code, /new WebSocket\(/);
   assert.match(code, /oauth\.v2\.access/);
+  assert.match(code, /chat\.startStream/);
+  assert.match(code, /chat\.appendStream/);
+  assert.match(code, /slackLists\.items\.list/);
   assert.match(code, /xoxe\.xapp-/);
   assert.match(code, /grant_type: 'refresh_token'/);
   const imports = [...code.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
@@ -64,7 +67,7 @@ test('icon is a small self-contained SVG without scripts or text elements', () =
 
 test('Slack bot manifest has the required scopes and Socket Mode events', () => {
   const manifest = read('slack-app/manifest.yml');
-  for (const scope of ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'reactions:write', 'users:read', 'im:history']) {
+  for (const scope of ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'lists:read', 'reactions:write', 'users:read', 'im:history']) {
     assert.ok(manifest.includes('- ' + scope), 'missing scope ' + scope);
   }
   assert.match(manifest, /socket_mode_enabled: true/);
@@ -79,7 +82,7 @@ test('Slack bot JSON manifest is valid and matches the YAML scopes', () => {
   assert.equal(manifest.features.app_home.messages_tab_enabled, true);
   assert.equal(manifest.settings.socket_mode_enabled, true);
   assert.deepEqual(manifest.settings.event_subscriptions.bot_events, ['app_mention', 'message.im']);
-  for (const scope of ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'users:read', 'im:history']) {
+  for (const scope of ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'lists:read', 'users:read', 'im:history']) {
     assert.ok(manifest.oauth_config.scopes.bot.includes(scope), 'missing scope ' + scope);
   }
 });

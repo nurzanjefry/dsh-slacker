@@ -227,28 +227,59 @@ export function apply(ctx, config = {}) {
     },
   ));
 
-  // Socket Mode: receive Slack mentions and DMs, wake a DSH session, post the reply.
-  let sessionCache;
+  // Tools: Slack Lists (project tracker). Needs the lists:read scope.
+  ctx.tools.register(tool(
+    'slack_list_items',
+    'Read items from a Slack List, for example a project tracker. Needs the lists:read scope.',
+    {
+      list_id: { type: 'string', required: true, description: 'Slack List ID (starts with F).' },
+      limit: { type: 'number', description: 'Maximum items (1-5000). Default 100.' },
+      cursor: { type: 'string', description: 'Pagination cursor.' },
+    }, ['list_id'],
+    async (args) => {
+      if (!args.list_id) throw new Error('list_id is required.');
+      const data = await call('slackLists.items.list', { list_id: args.list_id, limit: clamp(args.limit, 100, 1, 5000), cursor: args.cursor });
+      const text = JSON.stringify(data);
+      return text.length > 20000 ? text.slice(0, 20000) + '\n(truncated)' : text;
+    },
+  ));
+
+  // Socket Mode: receive Slack mentions and DMs, wake a DSH session, stream the reply.
   let botUserId;
+  let botTeamId;
+  let activeStream = null;
   const seen = new Set();
   let queue = Promise.resolve();
-  const ensureSession = async () => {
-    if (sessionCache) return sessionCache;
+
+  ctx.on('agent/assistant-stream', (payload) => {
     try {
-      const created = await ctx.sessionController.create({ sessionId: cfg.sessionId, ...(cfg.cwd ? { cwd: cfg.cwd } : {}) });
-      sessionCache = created.sessionId;
+      const frame = payload?.frame;
+      const agent = payload?.agent;
+      if (!activeStream || !agent?.session || agent.session.id !== activeStream.sessionId) return;
+      if (frame?.type === 'chunk' && frame.chunk?.type === 'text-delta' && typeof frame.chunk.text === 'string' && frame.chunk.text) activeStream.onDelta(frame.chunk.text);
+    } catch { /* ignore */ }
+  });
+
+  const promptSession = async (sessionId, promptText) => {
+    const make = () => ({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text: promptText }] });
+    try {
+      return await ctx.sessionController.prompt(make(), new AbortController().signal);
     } catch (err) {
-      log('warn', 'session create failed, using the stored session:', err?.message || err);
-      sessionCache = cfg.sessionId;
+      const msg = String(err?.message || err);
+      if (/session.*not found|session\/not-found/i.test(msg)) {
+        await ctx.sessionController.create({ sessionId: cfg.sessionId, ...(cfg.cwd ? { cwd: cfg.cwd } : {}) });
+        return await ctx.sessionController.prompt(make(), new AbortController().signal);
+      }
+      throw err;
     }
-    return sessionCache;
   };
+
   const answer = async (event, text, threadTs) => {
-    const sessionId = await ensureSession();
+    const sessionId = cfg.sessionId;
     const captured = { text: '', started: false, turn: undefined };
     const waitReply = new Promise((resolve, reject) => {
       let dispose = () => {};
-      const timer = setTimeout(() => { dispose(); reject(new Error('Timed out waiting for the DSH turn.')); }, 300000);
+      const timer = setTimeout(() => { dispose(); reject(new Error('Timed out waiting for the DSH turn.')); }, 600000);
       dispose = ctx.on('session/event', (session, ev) => {
         if (session?.id !== sessionId) return;
         if (ev.type === 'turn/start') { captured.started = true; captured.turn = ev.data?.turn; captured.text = ''; }
@@ -269,20 +300,82 @@ export function apply(ctx, config = {}) {
       '',
       'Write a concise reply. The Slack bridge posts your final answer to the thread automatically. Do not call slack_send for this reply.',
     ].join('\n');
+
+    let streamTs;
+    let placeholderTs;
+    let flushTimer;
+    let pending = '';
+    let closed = false;
+    const flush = async () => {
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = undefined; }
+      if (!streamTs || !pending) return;
+      const piece = pending; pending = '';
+      for (const part of chunks(piece, 11000)) {
+        try { await call('chat.appendStream', { channel: event.channel, ts: streamTs, markdown_text: part }); }
+        catch (err) { log('warn', 'appendStream failed:', err?.message || err); break; }
+      }
+    };
+    const onDelta = (delta) => {
+      if (closed) return;
+      pending += delta;
+      if (!flushTimer) flushTimer = setTimeout(() => { flushTimer = undefined; flush().catch(() => {}); }, 900);
+    };
+    activeStream = { sessionId, onDelta };
     try {
-      await ctx.sessionController.prompt({ requestId: randomUUID(), sessionId, mode: 'queue', content: [{ type: 'text', text: prompt }] }, new AbortController().signal);
+      try {
+        if (!botUserId || !botTeamId) { const auth = await call('auth.test', {}); botUserId = botUserId || auth.user_id; botTeamId = botTeamId || auth.team_id; }
+        const started = await call('chat.startStream', {
+          channel: event.channel,
+          thread_ts: threadTs,
+          recipient_user_id: event.user,
+          recipient_team_id: botTeamId,
+          markdown_text: ':hourglass_flowing_sand: DSH is working...',
+        });
+        streamTs = started.ts;
+      } catch (err) {
+        log('warn', 'startStream failed, using a placeholder message:', err?.message || err);
+        try {
+          const posted = await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: ':hourglass_flowing_sand: DSH is working...', unfurl_links: 'false', unfurl_media: 'false' });
+          placeholderTs = posted.ts;
+        } catch (err2) { log('warn', 'placeholder post failed:', err2?.message || err2); }
+      }
+      await promptSession(sessionId, prompt);
       const result = await waitReply;
+      closed = true;
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = undefined; }
+      await flush();
       let reply = captured.text.trim();
       if (!reply) {
         const kind = result?.reason?.kind;
         reply = kind === 'error' ? 'DSH could not complete the reply. Check the DSH session for details.' : '(No reply text.)';
       }
-      for (const chunk of chunks(reply, 3800)) {
-        await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: chunk, unfurl_links: 'false', unfurl_media: 'false' });
+      const parts = chunks(reply, 3800);
+      if (streamTs) { try { await call('chat.stopStream', { channel: event.channel, ts: streamTs }); } catch (err) { log('warn', 'stopStream failed:', err?.message || err); } }
+      const targetTs = streamTs || placeholderTs;
+      if (targetTs) {
+        try { await call('chat.update', { channel: event.channel, ts: targetTs, text: parts[0] }); }
+        catch (err) {
+          log('warn', 'chat.update failed, posting a new message:', err?.message || err);
+          await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: parts[0], unfurl_links: 'false', unfurl_media: 'false' });
+        }
+        for (const extra of parts.slice(1)) await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: extra, unfurl_links: 'false', unfurl_media: 'false' });
+      } else {
+        for (const part of parts) await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: part, unfurl_links: 'false', unfurl_media: 'false' });
       }
     } catch (err) {
+      closed = true;
+      if (flushTimer) clearTimeout(flushTimer);
       log('warn', 'Slack reply failed:', err?.message || err);
-      try { await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: 'DSH error: ' + (err?.message || 'unknown error') }); } catch { /* ignore */ }
+      const msg = 'DSH error: ' + (err?.message || 'unknown error');
+      if (streamTs) { try { await call('chat.stopStream', { channel: event.channel, ts: streamTs }); } catch { /* ignore */ } }
+      try {
+        if (streamTs || placeholderTs) await call('chat.update', { channel: event.channel, ts: streamTs || placeholderTs, text: msg });
+        else await call('chat.postMessage', { channel: event.channel, thread_ts: threadTs, text: msg });
+      } catch { /* ignore */ }
+    } finally {
+      closed = true;
+      if (flushTimer) clearTimeout(flushTimer);
+      if (activeStream && activeStream.sessionId === sessionId) activeStream = null;
     }
   };
   const onEvent = (event) => {
@@ -320,7 +413,7 @@ export function apply(ctx, config = {}) {
           if (!now || now === PLACEHOLDER_APP) { socketState = 'off'; later(20000); return; }
         }
         if (typeof WebSocket === 'undefined') { log('warn', 'WebSocket is not available in this runtime. Socket Mode is off.'); return; }
-        if (!botUserId) { const auth = await call('auth.test', {}); botUserId = auth.user_id; }
+        if (!botUserId || !botTeamId) { const auth = await call('auth.test', {}); botUserId = botUserId || auth.user_id; botTeamId = botTeamId || auth.team_id; }
         if (appExpiresAt && Date.now() > appExpiresAt - 3600000) { try { await refreshAppToken(); } catch (err) { log('warn', 'App-Level token refresh failed:', err?.message || err); } }
         socketState = 'connecting';
         let open;
