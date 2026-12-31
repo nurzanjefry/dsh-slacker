@@ -1,23 +1,48 @@
 # Dependencies and build output
 node_modules/
 dist/
+build/
+out/
 coverage/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
 
 # Scratch and temporary files
 tmp/
+scratch/
 *.tmp
+*.temp
 *.log
+npm-debug.log*
+*.zip
+*.tgz
 
-# Local secrets - never commit
+# Environment and local secrets - never commit
 .env
 .env.*
 !.env.example
+!.env.sample
 .credentials.yaml
 *.credentials.yaml
+credentials.yaml
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Slack CLI local state (can hold credentials)
+.slack/
 
 # DSH local working files
 .ptc-*
 
-# OS and editor files
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
 .DS_Store
 Thumbs.db
+Desktop.ini

@@ -60,6 +60,13 @@ test('Slack bot JSON manifest is valid and has the bot user', () => {
   }
 });
 
+test('gitignore covers dependencies, secrets, and scratch files', () => {
+  const entries = read('.gitignore').split(/\r?\n/);
+  for (const entry of ['node_modules/', 'tmp/', '.env', '.env.*', '.credentials.yaml', '.slack/', '.ptc-*', '.venv/']) {
+    assert.ok(entries.includes(entry), 'missing ignore entry ' + entry);
+  }
+});
+
 test('no Slack token shape in project text files', () => {
   const skip = new Set(['.git', 'node_modules', 'tmp']);
   const offenders = [];
