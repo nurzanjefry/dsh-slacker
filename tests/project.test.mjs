@@ -46,7 +46,7 @@ test('icon is a small self-contained SVG without scripts or text elements', () =
 
 test('Slack bot manifest has the required scopes', () => {
   const manifest = read('slack-app/manifest.yml');
-  for (const scope of ['channels:history', 'channels:read', 'chat:write', 'users:read']) {
+  for (const scope of ['channels:history', 'channels:read', 'chat:write', 'reactions:write', 'users:read']) {
     assert.ok(manifest.includes('- ' + scope), 'missing scope ' + scope);
   }
 });

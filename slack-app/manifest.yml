@@ -21,4 +21,5 @@ oauth_config:
       - mpim:write
       - users:read
       - chat:write
+      - reactions:write
       - usergroups:read
