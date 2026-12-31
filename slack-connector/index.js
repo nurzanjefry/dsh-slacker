@@ -310,7 +310,15 @@ export function apply(ctx, config = {}) {
       if (!alive) return;
       try {
         const appToken = await readCredential(cfg.appTokenRef);
-        if (!appToken || appToken === PLACEHOLDER_APP) { socketState = 'off'; later(20000); return; }
+        const ready = async (ref) => { const v = await readCredential(ref); return Boolean(v) && !/REPLACE_ME/.test(String(v)); };
+        const refreshReady = (await ready(cfg.appRefreshTokenRef)) && (await ready(cfg.clientIdRef)) && (await ready(cfg.clientSecretRef));
+        if (!appToken || appToken === PLACEHOLDER_APP) {
+          if (refreshReady) {
+            try { await refreshAppToken(); } catch (err) { log('warn', 'App-Level token refresh failed:', err?.message || err); }
+          }
+          const now = await readCredential(cfg.appTokenRef);
+          if (!now || now === PLACEHOLDER_APP) { socketState = 'off'; later(20000); return; }
+        }
         if (typeof WebSocket === 'undefined') { log('warn', 'WebSocket is not available in this runtime. Socket Mode is off.'); return; }
         if (!botUserId) { const auth = await call('auth.test', {}); botUserId = auth.user_id; }
         if (appExpiresAt && Date.now() > appExpiresAt - 3600000) { try { await refreshAppToken(); } catch (err) { log('warn', 'App-Level token refresh failed:', err?.message || err); } }
