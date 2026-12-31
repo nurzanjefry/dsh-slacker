@@ -34,7 +34,16 @@ Connect Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket
 
 Easy start: double-click **Start Slack Bot** on the Desktop, or `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH; the bot connects inside DSH.
 
-Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md).
+Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md). Slack manifest help: [slack-app/README.md](slack-app/README.md).
+
+### Reference URLs (for sharing)
+
+- Repository: <https://github.com/nurzanjefry/dsh-slacker>
+- Manifest YAML (paste in the YAML tab): <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/slack-app/manifest.yml>
+- Manifest JSON (paste in the JSON tab): <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/slack-app/manifest.json>
+- Setup guide: <https://github.com/nurzanjefry/dsh-slacker/blob/main/docs/SLACK_SETUP.md>
+
+Slack needs the manifest **content**. Open the raw link, copy all of it, and paste it in the manifest box.
 
 ## How to use
 
@@ -55,7 +64,7 @@ Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md).
 | `docs/adr/` | Architecture decision records |
 | `docs/progress/` | Progress logs, one file per work date |
 | `slack-connector/` | DSH Host plugin and bundle for Slack (official Web API + Socket Mode) |
-| `slack-app/` | Slack app manifests |
+| `slack-app/` | Slack app manifests and [how to use them](slack-app/README.md) |
 | `Start-Slack-Bot.cmd` | Clickable start script: checks credentials and starts DSH |
 | `package.json` | Project metadata and npm scripts |
 | `tmp/` | Scratch and temporary files (not committed) |
