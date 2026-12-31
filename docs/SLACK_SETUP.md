@@ -139,6 +139,16 @@ To disable posting, set `allowPost: false`. The two-way bridge needs posting to 
 | `not_in_channel` | The bot is not in the channel | Run `/invite @DSH` in the channel |
 | No reply after a long time | The DSH turn is slow or failed | Look at the DSH session `slack-bridge`. The bridge posts an error to the thread when the turn fails |
 
+## Start, stop, and restart
+
+- The Slack bot runs inside DeepSeek Harness (the DSH desktop app). Start **DeepSeek Harness** to start the bot.
+- You do not start a separate server. The `@local/dsh-slack-mcp` bundle is enabled in the desktop profile. When DSH opens, the plugin loads and opens the Socket Mode connection.
+- The bot answers only while DSH is running. If DSH is closed, Slack messages get no reply.
+- To stop the bot: turn off the **Slack (official API)** plugin in **Plugins**, or close DSH.
+- To start it again: open DSH. If the plugin is off, turn it on in **Plugins**. The plugin retries the connection every 20 seconds.
+- On a new machine: install the bundle from `slack-connector/`, store the five Slack credentials, and open DSH.
+- Check the state: run `slack_health` in DSH. It reports `socketMode: connected` when the bot can receive Slack messages.
+
 ## Remove the connection
 
 1. In DSH **Plugins**, remove the bundle **Slack (official API)** (`@local/dsh-slack-mcp`), or ask the agent to run `plugin_manager` action `remove_bundle`.
