@@ -52,17 +52,17 @@ The bot sees only conversations that it is a member of.
 
 ### Step 4: Store the token in the DSH credential store
 
+The credential store already has a placeholder entry `SLACK_MCP_XOXB_TOKEN: xoxb-REPLACE_ME`. Replace that value with your real bot token. The Slack app manifest does not hold a token. Slack issues the token after you install the app.
+
 Use one of these options.
 
 **Option A (agent):** Paste the token to the agent in this conversation. Ask: "Save this as the Slack bot token." The agent writes it to the credential store and does not echo it.
 
-**Option B (manual):** Open `C:\Users\nurza\.dsh\.credentials.yaml` in a text editor. Find the `refs:` section and add this line with two spaces of indentation:
+**Option B (manual):** Open `C:\Users\nurza\.dsh\.credentials.yaml` in a text editor. Find the `SLACK_MCP_XOXB_TOKEN: xoxb-REPLACE_ME` line under `refs:` and replace `xoxb-REPLACE_ME` with your real bot token. Keep the two spaces of indentation. A copy of the shape is in `docs/credentials.example.yaml`.
 
-```yaml
-  SLACK_MCP_XOXB_TOKEN: xoxb-REPLACE_ME
-```
+Save the file. DSH watches this file and reloads it. The Slack server row retries when the value changes.
 
-Save the file. DSH watches this file and reloads it. The Slack server row retries when the credential appears.
+Until you replace the placeholder, the Slack row stays disconnected and reports an authentication error. That is expected.
 
 Do not commit the token. Do not put the token in this folder.
 
