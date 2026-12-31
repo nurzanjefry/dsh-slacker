@@ -3,6 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "description": "Slack MCP connection for DeepSeek Harness, with project standards, ADRs, and progress logs.",
+  "license": "MIT",
+  "author": "nurzanjefry",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nurzanjefry/dsh-slacker.git"
+  },
+  "keywords": [
+    "slack",
+    "mcp",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin"
+  ],
   "type": "module",
   "scripts": {
     "test": "node --test",

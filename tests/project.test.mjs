@@ -67,6 +67,16 @@ test('gitignore covers dependencies, secrets, and scratch files', () => {
   }
 });
 
+test('license file and package metadata are present', () => {
+  const license = read('LICENSE');
+  assert.match(license, /^MIT License/);
+  assert.match(license, /Permission is hereby granted/);
+  for (const file of ['package.json', 'slack-connector/package.json']) {
+    const pkg = JSON.parse(read(file));
+    assert.equal(pkg.license, 'MIT');
+  }
+});
+
 test('no Slack token shape in project text files', () => {
   const skip = new Set(['.git', 'node_modules', 'tmp']);
   const offenders = [];
