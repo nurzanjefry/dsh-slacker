@@ -27,7 +27,9 @@ This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web AP
 2. Open the app **DSH Connector** (or create it with **Create New App** > **From a manifest**).
 3. Open **App Manifest**. Paste the content of `slack-app/manifest.yml` (YAML tab) or `slack-app/manifest.json` (JSON tab). Select **Save**.
 
-The manifest adds these items to the earlier version: the `app_mentions:read` and `lists:read` scopes, Socket Mode on, the `app_mention` and `message.im` events, and the Messages tab for DMs.
+The manifest adds these items to the earlier version: the `app_mentions:read`, `lists:read`, `lists:write`, `files:read`, and `files:write` scopes, Socket Mode on, the `app_mention` and `message.im` events, and the Messages tab for DMs.
+
+Bot tokens cannot use `search.messages`; Slack returns `not_allowed_token_type`. Search needs a user token. The bot finds files with `slack_files_list` or channel history.
 
 4. Open **OAuth & Permissions** and select **Reinstall to Workspace** to apply the new scopes.
 
@@ -104,7 +106,11 @@ In Slack, mention `@DSH` in a channel or send a DM. The plugin wakes the DSH ses
 | `slack_replies` | Read a thread |
 | `slack_send` | Post a message to a channel or thread |
 | `slack_users` | Search users |
-| `slack_list_items` | Read items from a Slack List (project tracker). Needs the `lists:read` scope |
+| `slack_list_items` | Read items from a Slack List (project tracker). Needs `lists:read` |
+| `slack_list_add_item`, `slack_list_update_item`, `slack_list_delete_item` | Add, update, or delete List items. Need `lists:write`; Lists need a paid Slack plan |
+| `slack_files_list` | List files shared in Slack. Needs `files:read` |
+| `slack_file_get` | Download a Slack file into `downloads/`. Needs `files:read` |
+| `slack_upload` | Upload a local file to a channel or thread. Needs `files:write` |
 
 ## Message posting
 

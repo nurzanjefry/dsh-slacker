@@ -12,7 +12,7 @@ Connect Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket
 | Item | State |
 | --- | --- |
 | Slack plugin | `slack-connector/`, row `slack-bridge`, zero npm dependencies |
-| DSH → Slack tools | `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, `slack_list_items`, `slack_health` |
+| DSH → Slack tools | `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, `slack_list_items`, `slack_list_add_item`, `slack_list_update_item`, `slack_list_delete_item`, `slack_files_list`, `slack_file_get`, `slack_upload`, `slack_health` |
 | Slack → DSH | Socket Mode: `@DSH` mentions and DMs wake the `slack-bridge` session. A "DSH is working..." message appears at once and streams the reply into the thread |
 | Slack bot token | Stored in the DSH credential store; verified |
 | Slack App token | App-level token rotation is on: store the `xoxe.xapp-...` token, its refresh token, and the app Client ID/Secret. The plugin refreshes it automatically |

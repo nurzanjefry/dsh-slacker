@@ -1,6 +1,8 @@
 // dsh-slacker Slack plugin.
 // Uses only the official Slack Web API and Socket Mode. No third-party packages.
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export const name = 'slack-bridge';
 export const inject = ['tools', 'credentials', 'sessionController'];
@@ -227,6 +229,79 @@ export function apply(ctx, config = {}) {
     },
   ));
 
+  // Tools: Slack files. Needs files:read / files:write.
+  ctx.tools.register(tool(
+    'slack_files_list',
+    'List Slack files, for example images or documents shared in a channel. Needs the files:read scope.',
+    {
+      channel: { type: 'string', description: 'Optional channel ID or #name to filter files.' },
+      limit: { type: 'number', description: 'Maximum files (1-100). Default 20.' },
+    }, [],
+    async (args) => {
+      const channel = args.channel ? await resolveChannel(args.channel) : undefined;
+      const data = await call('files.list', { channel, count: clamp(args.limit, 20, 1, 100) });
+      const files = data.files || [];
+      if (!files.length) return 'No files found.';
+      return ['id | name | title | type | size | created | user | channels', ...files.map((f) => [f.id, f.name || '', f.title || '', f.filetype || '', f.size ?? '', f.created ? new Date(f.created * 1000).toISOString() : '', f.user || '', (f.channels || []).join(',')].join(' | '))].join('\n');
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_file_get',
+    'Download a Slack file into the project folder (downloads/). Needs the files:read scope.',
+    {
+      file_id: { type: 'string', required: true, description: 'Slack file ID (starts with F).' },
+      filename: { type: 'string', description: 'Optional saved file name.' },
+    }, ['file_id'],
+    async (args) => {
+      if (!args.file_id) throw new Error('file_id is required.');
+      const token = await readCredential(cfg.botTokenRef);
+      if (!token) throw new Error('Slack credential ' + cfg.botTokenRef + ' is not configured.');
+      const data = await call('files.info', { file: args.file_id });
+      const file = data.file || {};
+      const url = file.url_private_download || file.url_private;
+      if (!url) throw new Error('Slack file has no download URL.');
+      const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(60000) });
+      if (!res.ok) throw new Error('Slack file download failed: HTTP ' + res.status);
+      const dir = path.join(cfg.cwd || process.cwd(), 'downloads');
+      fs.mkdirSync(dir, { recursive: true });
+      const rawName = String(args.filename || file.name || ('slack-' + args.file_id));
+      const safe = rawName.replace(/[\\/:*?"<>|]/g, '_');
+      const target = path.join(dir, safe);
+      fs.writeFileSync(target, Buffer.from(await res.arrayBuffer()));
+      return JSON.stringify({ ok: true, path: target, name: safe, type: file.filetype || file.mimetype || '', size: file.size ?? null, title: file.title || '' });
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_upload',
+    'Upload a local file from the project folder to a Slack channel or thread. Needs the files:write scope.',
+    {
+      file_path: { type: 'string', required: true, description: 'Path of the file to upload. Relative paths use the project folder.' },
+      channel: { type: 'string', required: true, description: 'Channel ID (C.../G.../D...) or #name.' },
+      thread_ts: { type: 'string', description: 'Optional thread timestamp.' },
+      title: { type: 'string', description: 'Optional file title.' },
+      initial_comment: { type: 'string', description: 'Optional message text to send with the file.' },
+    }, ['file_path', 'channel'],
+    async (args) => {
+      if (!cfg.allowPost) throw new Error('Slack posting is disabled in the plugin config (allowPost).');
+      if (!args.file_path || !args.channel) throw new Error('file_path and channel are required.');
+      const channel = await resolveChannel(args.channel);
+      if (allowed.size && !allowed.has(channel)) throw new Error('Slack channel ' + channel + ' is not in allowedChannels.');
+      const file = path.isAbsolute(args.file_path) ? args.file_path : path.join(cfg.cwd || process.cwd(), args.file_path);
+      const stat = fs.statSync(file);
+      const filename = path.basename(file);
+      const up = await call('files.getUploadURLExternal', { filename, length: stat.size });
+      const put = await fetch(up.upload_url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: fs.readFileSync(file), signal: AbortSignal.timeout(120000) });
+      if (!put.ok) throw new Error('Slack upload failed: HTTP ' + put.status);
+      const done = await call('files.completeUploadExternal', {
+        files: JSON.stringify([{ id: up.file_id, title: args.title || filename }]),
+        channel_id: channel,
+        thread_ts: args.thread_ts,
+        initial_comment: args.initial_comment,
+      });
+      return JSON.stringify({ ok: true, file_id: up.file_id, filename, channel, thread_ts: args.thread_ts || null, result: done.ok });
+    },
+  ));
+
   // Tools: Slack Lists (project tracker). Needs the lists:read scope.
   ctx.tools.register(tool(
     'slack_list_items',
@@ -241,6 +316,50 @@ export function apply(ctx, config = {}) {
       const data = await call('slackLists.items.list', { list_id: args.list_id, limit: clamp(args.limit, 100, 1, 5000), cursor: args.cursor });
       const text = JSON.stringify(data);
       return text.length > 20000 ? text.slice(0, 20000) + '\n(truncated)' : text;
+    },
+  ));
+
+  // Tools: Slack Lists write. Needs lists:write.
+  ctx.tools.register(tool(
+    'slack_list_add_item',
+    'Add an item (record) to a Slack List. Build initial_fields as JSON, for example [{"column_id":"Col...","rich_text":[...]}]. Needs the lists:write scope. Lists need a paid Slack plan.',
+    {
+      list_id: { type: 'string', required: true, description: 'Slack List ID (starts with F).' },
+      initial_fields: { type: 'string', required: true, description: 'JSON array of field objects with column_id and value.' },
+      parent_item_id: { type: 'string', description: 'Optional parent record ID for a subtask.' },
+      duplicated_item_id: { type: 'string', description: 'Optional record ID to copy.' },
+    }, ['list_id', 'initial_fields'],
+    async (args) => {
+      const fields = JSON.parse(String(args.initial_fields));
+      if (!Array.isArray(fields)) throw new Error('initial_fields must be a JSON array.');
+      const data = await call('slackLists.items.create', { list_id: args.list_id, initial_fields: JSON.stringify(fields), parent_item_id: args.parent_item_id, duplicated_item_id: args.duplicated_item_id });
+      return JSON.stringify(data).slice(0, 20000);
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_list_update_item',
+    'Update cells of a Slack List item. Build cells as JSON, for example [{"row_id":"Rec...","column_id":"Col...","rich_text":[...]}]. Needs the lists:write scope.',
+    {
+      list_id: { type: 'string', required: true, description: 'Slack List ID (starts with F).' },
+      cells: { type: 'string', required: true, description: 'JSON array of cell objects.' },
+    }, ['list_id', 'cells'],
+    async (args) => {
+      const cells = JSON.parse(String(args.cells));
+      if (!Array.isArray(cells)) throw new Error('cells must be a JSON array.');
+      const data = await call('slackLists.items.update', { list_id: args.list_id, cells: JSON.stringify(cells) });
+      return JSON.stringify(data).slice(0, 20000);
+    },
+  ));
+  ctx.tools.register(tool(
+    'slack_list_delete_item',
+    'Delete an item (record) from a Slack List. Needs the lists:write scope.',
+    {
+      list_id: { type: 'string', required: true, description: 'Slack List ID (starts with F).' },
+      item_id: { type: 'string', required: true, description: 'Item (row) ID to delete, for example Rec....' },
+    }, ['list_id', 'item_id'],
+    async (args) => {
+      const data = await call('slackLists.items.delete', { list_id: args.list_id, id: args.item_id });
+      return JSON.stringify(data).slice(0, 4000);
     },
   ));
 
