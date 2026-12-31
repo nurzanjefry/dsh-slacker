@@ -2,7 +2,7 @@
   "name": "dsh-slacker",
   "version": "1.0.0",
   "private": true,
-  "description": "Slack MCP connection for DeepSeek Harness, with project standards, ADRs, and progress logs.",
+  "description": "Reusable Slack integration for DeepSeek Harness (DSH): a zero-dependency plugin using the official Slack Web API and Socket Mode, with app manifests, setup guide, tests, and standards.",
   "license": "MIT",
   "author": "nurzanjefry",
   "repository": {
@@ -11,7 +11,9 @@
   },
   "keywords": [
     "slack",
-    "mcp",
+    "slack-api",
+    "slack-bot",
+    "socket-mode",
     "deepseek-harness",
     "dsh",
     "dsh-plugin"

@@ -1,10 +1,10 @@
 # Slack setup guide
 
-This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket Mode. It uses our own DSH plugin in `slack-connector/`. It does not use a third-party Slack MCP server.
+This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket Mode. It uses the DSH plugin in `slack-connector/`. It does not use a third-party Slack MCP server.
 
 ## Result
 
-- DSH → Slack tools: `slack_channels`, `slack_history`, `slack_replies`, `slack_send`, `slack_users`, and `slack_health`.
+- DSH → Slack tools: channel, message, thread, user, List, and file tools. See [Tools](#tools).
 - Slack → DSH: a mention (`@DSH`) or a direct message in Slack wakes the DSH session `slack-bridge`. A `DSH is working...` message appears at once, the reply streams into the thread, and the final answer replaces the streamed text.
 
 ## How it works
@@ -17,42 +17,50 @@ This guide connects Slack to DeepSeek Harness (DSH) with Slack's official Web AP
 ## Requirements
 
 - DSH `0.4.0-rc.2` (desktop profile). The bundle declares `engines.dsh: ^0.4.0-rc.2`.
+- Tested on Windows 11 Home Single Language 26H2 (build 26300, 64-bit), with Node.js 24.18.1 and DSH `0.4.0-rc.2` (desktop profile). macOS and Linux are not tested.
 - A Slack workspace. The Free plan works.
 - Permission to create and install a Slack app. A workspace owner or admin can restrict this.
 - For two-way chat: the App-Level Token (`xapp-...`) with the `connections:write` scope and Socket Mode.
 
-## Step 1: Update the Slack app
+## Step 1: Install the DSH bundle
+
+1. Copy the `slack-connector/` folder to a permanent location on your machine.
+2. In `slack-connector/cordis.patch.yml`, set `cwd` to the project folder where the DSH bridge session should work. The copy in this repository contains the author's path; change it to your path.
+3. Open DSH **Plugins** > **Add plugin** and select the `slack-connector/` folder. Or ask the DSH agent to run `plugin_manager` action `install_bundle` with the absolute path of that folder.
+4. Enable the bundle **Slack (official API)** (`@local/dsh-slack-mcp`). After a config change, reload the bundle.
+
+## Step 2: Update the Slack app
 
 1. Open <https://api.slack.com/apps>.
-2. Open the app **DSH Connector** (or create it with **Create New App** > **From a manifest**).
+2. Open your Slack app, or select **Create New App** > **From a manifest**.
 3. Open **App Manifest**. Paste the content of `slack-app/manifest.yml` (YAML tab) or `slack-app/manifest.json` (JSON tab). Select **Save**.
 
-The manifest adds these items to the earlier version: the `app_mentions:read`, `lists:read`, `lists:write`, `files:read`, and `files:write` scopes, Socket Mode on, the `app_mention` and `message.im` events, and the Messages tab for DMs.
+The manifest includes the bot scopes for chat, channel history, files, Lists, and users. It also enables Socket Mode, the `app_mention` and `message.im` events, and the Messages tab for DMs.
 
 Bot tokens cannot use `search.messages`; Slack returns `not_allowed_token_type`. Search needs a user token. The bot finds files with `slack_files_list` or channel history.
 
-4. Open **OAuth & Permissions** and select **Reinstall to Workspace** to apply the new scopes.
+4. For a new app, open **Install App** and select **Install to Workspace**. For an existing app after a scope change, select **Reinstall to Workspace**.
 
-## Step 2: Store the bot token
+## Step 3: Store the bot token
 
 1. In **OAuth & Permissions**, copy the **Bot User OAuth Token** (`xoxb-...`).
-2. Put it in `C:\Users\nurza\.dsh\.credentials.yaml` under `refs:`:
+2. Put it in the DSH credential store (`~/.dsh/.credentials.yaml`; on Windows, `C:\Users\<you>\.dsh\.credentials.yaml`) under `refs:`:
 
 ```yaml
-  SLACK_MCP_XOXB_TOKEN: xoxb-...
+  SLACK_MCP_XOXB_TOKEN: 'xoxb-...'
 ```
 
-The bot token is already stored on this host. DSH reloads the file when it changes.
+Quote the token. DSH reloads the file when it changes.
 
-## Step 3: Store the App token (two-way chat)
+## Step 4: Store the App token (two-way chat)
 
 1. In the Slack app, open **Basic Information**.
 2. In **Socket Mode**, turn it on. If Slack asks for an App-Level Token, continue to the next step.
 3. Open **App-Level Tokens** > **Generate Token and Scopes**. Add the scope `connections:write`. Select **Generate**. Copy the token (`xapp-...`).
-4. Replace `xapp-REPLACE_ME` in `C:\Users\nurza\.dsh\.credentials.yaml`:
+4. Store the App-Level token as `SLACK_MCP_APP_TOKEN` in the same credential file. Replace any placeholder value:
 
 ```yaml
-  SLACK_MCP_APP_TOKEN: xapp-...
+  SLACK_MCP_APP_TOKEN: 'xapp-...'
 ```
 
 The plugin checks for the App token every 20 seconds. It connects without a restart.
@@ -76,13 +84,13 @@ Quote the Client ID. It contains a dot, and YAML reads an unquoted value as a nu
 
 The plugin refreshes the token with `oauth.v2.access` before it expires and on an auth error. It writes the new access token and the new refresh token back to the credential store. Refresh tokens are single-use, so do not reuse an old refresh token.
 
-## Step 4: Channels and DMs
+## Step 5: Channels and DMs
 
 - In each channel, type `/invite @DSH` to let the bot read and reply there.
 - For direct messages, open a DM with **@DSH** and send a message. The manifest enables the Messages tab.
 - The bot sees only channels that it joined.
 
-## Step 5: Verify
+## Step 6: Verify
 
 From this folder, run:
 
@@ -118,14 +126,14 @@ Posting is on in `slack-connector/cordis.patch.yml` (`allowPost: true`). To limi
 
 ```yaml
         allowedChannels:
-          - C0CTDMFF0P4
+          - C1234567890
 ```
 
 To disable posting, set `allowPost: false`. The two-way bridge needs posting to return the answer. The bridge posts its own answer; the Slack prompt tells the agent not to call `slack_send` for that reply.
 
 ## Two-way session
 
-- The plugin uses the DSH session `slack-bridge` in `C:\Users\nurza\Documents\04-Personal\06-Project\dsh-slacker` (config `sessionId` and `cwd`).
+- The plugin uses the DSH session `slack-bridge` in your project folder (config `sessionId` and `cwd`).
 - Slack messages are handled one at a time. The reply goes to the thread of the mention or DM.
 - Each message includes the sender, channel ID, and thread timestamp. The session keeps the conversation context.
 
@@ -142,19 +150,20 @@ To disable posting, set `allowPost: false`. The two-way bridge needs posting to 
 | `slack_health` fails with `invalid_auth` | Bot token is wrong or revoked | Copy the Bot User OAuth Token again and store it |
 | `missing_scope` | The Slack app lacks a scope | Update the manifest, save it, and reinstall the app |
 | No `slack_*` tools in DSH | The plugin row is off or failed | Open **Plugins** and check the row **Slack (official API)**. Ask the agent to reload the bundle |
-| Mention or DM gets no reply | App token missing, Socket Mode off, events not subscribed, or app not reinstalled | Complete steps 1 and 3. Check that the App token is not `xapp-REPLACE_ME` |
+| Mention or DM gets no reply | App token missing, Socket Mode off, events not subscribed, or app not reinstalled | Complete steps 2 and 4. Check that the App token is not `xapp-REPLACE_ME` |
 | `not_in_channel` | The bot is not in the channel | Run `/invite @DSH` in the channel |
 | No reply after a long time | The DSH turn is slow or failed | Look at the DSH session `slack-bridge`. The bridge posts an error to the thread when the turn fails |
 
 ## Start, stop, and restart
 
 - The Slack bot runs inside DeepSeek Harness (the DSH desktop app). Start **DeepSeek Harness** to start the bot.
-- Easy start: double-click the Desktop shortcut **Start Slack Bot**, or double-click `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH. The shortcut is a convenience file outside this folder; delete it if you do not want it.
+- On Windows, double-click `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH. You can create a Desktop shortcut to this file if you want.
+- macOS and Linux are not tested. On other systems, start DSH directly after the bundle and credentials are ready.
 - You do not start a separate server. The `@local/dsh-slack-mcp` bundle is enabled in the desktop profile. When DSH opens, the plugin loads and opens the Socket Mode connection.
 - The bot answers only while DSH is running. If DSH is closed, Slack messages get no reply.
 - To stop the bot: turn off the **Slack (official API)** plugin in **Plugins**, or close DSH.
 - To start it again: open DSH. If the plugin is off, turn it on in **Plugins**. The plugin retries the connection every 20 seconds.
-- On a new machine: install the bundle from `slack-connector/`, store the five Slack credentials, and open DSH.
+- On a new machine: install the bundle from `slack-connector/`, store the required Slack credentials, and open DSH.
 - Check the state: run `slack_health` in DSH. It reports `socketMode: connected` when the bot can receive Slack messages.
 
 ## Remove the connection

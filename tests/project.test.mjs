@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildListRows, clip, renderListOutput, slackLinkText } from '../slack-connector/list-utils.mjs';
+import { credentialGuardReason } from '../slack-connector/guard-utils.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -218,4 +219,18 @@ test('list output flattens rich text and escapes CSV quotes', () => {
   assert.match(csv, /"He said ""hi"""/);
   assert.equal(clip('abcdef', 3), 'abc\n(truncated at 3 chars; reduce limit or page with cursor)');
   assert.equal(clip('abc', 3), 'abc');
+});
+
+test('credential guard blocks the credential store but allows docs that mention it', () => {
+  assert.equal(credentialGuardReason({ name: 'run_code', arguments: { code: 'x' } }), undefined);
+  assert.match(credentialGuardReason({ name: 'read', arguments: { file_path: 'C:\\Users\\me\\.dsh\\.credentials.yaml' } }) || '', /Blocked/);
+  assert.match(credentialGuardReason({ name: 'write', arguments: { file_path: 'C:\\Users\\me\\.dsh\\.credentials.yaml', content: 'x' } }) || '', /Blocked/);
+  assert.match(credentialGuardReason({ name: 'pwsh', arguments: { command: 'Get-Content ~/.dsh/.credentials.yaml' } }) || '', /Blocked/);
+  assert.equal(credentialGuardReason({ name: 'write', arguments: { file_path: 'README.md', content: 'Store it in ~/.dsh/.credentials.yaml' } }), undefined);
+  assert.equal(credentialGuardReason({ name: 'edit', arguments: { file_path: 'docs/SLACK_SETUP.md', old_string: 'a', new_string: 'Store it in ~/.dsh/.credentials.yaml' } }), undefined);
+  assert.equal(credentialGuardReason({ name: 'read', arguments: { file_path: 'README.md' } }), undefined);
+  assert.equal(credentialGuardReason({ name: 'read', arguments: JSON.stringify({ file_path: 'C:\\Users\\me\\.dsh\\.credentials.yaml' }) }) !== undefined, true);
+  assert.match(credentialGuardReason({ name: 'apply_patch', arguments: { input: '*** Begin Patch\n*** Update File: C:\\Users\\me\\.dsh\\.credentials.yaml\n@@\n-x\n+y\n*** End Patch' } }) || '', /Blocked/);
+  assert.equal(credentialGuardReason({ name: 'apply_patch', arguments: { input: '*** Begin Patch\n*** Update File: README.md\n@@\n-credential store\n+~/.dsh/.credentials.yaml\n*** End Patch' } }), undefined);
+  assert.equal(credentialGuardReason({ name: 'slack_health', arguments: {} }), undefined);
 });
