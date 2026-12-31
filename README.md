@@ -3,6 +3,7 @@
 Connect Slack to DeepSeek Harness (DSH) so your DSH sessions can list channels, read messages and threads, and manage user groups. This repo contains the DSH connector bundle, Slack app manifests, setup guide, tests, and project standards.
 
 - **MIT licensed**: fork it, copy it, change it, and share it. See [LICENSE](LICENSE).
+- Requires DSH `0.4.0-rc.2` or a compatible 0.4.x release. The bundle declares `engines.dsh: ^0.4.0-rc.2`.
 - You supply your own Slack app and token. No token is in this repo.
 - The Slack MCP server is a separate open-source project (`slack-mcp-server`, MIT) that `npx` runs on demand. It is not copied into this repo.
 
@@ -20,6 +21,7 @@ Connect Slack to DeepSeek Harness (DSH) so your DSH sessions can list channels, 
 | Progress logs | [docs/progress/README.md](docs/progress/README.md) |
 | Global memory | `C:\Users\nurza\.dsh\AGENTS.md` holds the communication preference |
 | License | [MIT](LICENSE) |
+| DSH version tested | `0.4.0-rc.2` (desktop profile) |
 
 ## Quick start
 

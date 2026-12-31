@@ -20,6 +20,7 @@ The row uses the reference `${credential:SLACK_MCP_XOXB_TOKEN}`. The token value
 
 - A Slack workspace. The Free plan works, with limits that are listed below.
 - Permission to create and install a Slack app. A workspace owner or admin can restrict app installs. If the install is blocked, ask an owner or admin.
+- DSH `0.4.0-rc.2` (desktop profile). The connector bundle declares `engines.dsh` as `^0.4.0-rc.2`.
 - Node.js with `npx` on `PATH`. This host has Node.js v24.18.1 and `npx` 12.0.2 (checked).
 - Internet access. The first start downloads the Slack MCP server package.
 

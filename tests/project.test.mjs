@@ -75,6 +75,8 @@ test('license file and package metadata are present', () => {
     const pkg = JSON.parse(read(file));
     assert.equal(pkg.license, 'MIT');
   }
+  const connector = JSON.parse(read('slack-connector/package.json'));
+  assert.equal(connector.engines.dsh, '^0.4.0-rc.2');
 });
 
 test('no Slack token shape in project text files', () => {
