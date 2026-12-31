@@ -59,6 +59,7 @@ This folder is the whole working area for the dsh-slacker project.
   - `SLACK_MCP_XOXB_TOKEN`: Bot User OAuth Token (`xoxb-...`).
   - `SLACK_MCP_APP_TOKEN`: App-Level Token (`xapp-...`, or rotating `xoxe.xapp-...`) with `connections:write` for Socket Mode.
   - `SLACK_MCP_APP_REFRESH_TOKEN`, `SLACK_MCP_CLIENT_ID`, `SLACK_MCP_CLIENT_SECRET`: needed only when app-level token rotation is on. The plugin refreshes the token with `oauth.v2.access` and writes the new tokens back with `ctx.credentials.set`.
+- Quote every Slack value in the credential file. The Client ID contains a dot; an unquoted value becomes a YAML number and DSH rejects the file.
 - The plugin reads them with `ctx.credentials.resolve`. Do not write the token values in this folder.
 - Do not echo token values in replies, logs, or commands.
 

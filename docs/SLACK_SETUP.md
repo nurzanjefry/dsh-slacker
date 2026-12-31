@@ -66,9 +66,11 @@ Slack cannot turn off app-level token rotation. Rotating App-Level tokens start 
 ```yaml
   SLACK_MCP_APP_TOKEN: xoxe.xapp-...
   SLACK_MCP_APP_REFRESH_TOKEN: xoxe-...
-  SLACK_MCP_CLIENT_ID: ...
-  SLACK_MCP_CLIENT_SECRET: ...
+  SLACK_MCP_CLIENT_ID: '...'
+  SLACK_MCP_CLIENT_SECRET: '...'
 ```
+
+Quote the Client ID. It contains a dot, and YAML reads an unquoted value as a number. Then DSH rejects the credential file and keeps the old value.
 
 The plugin refreshes the token with `oauth.v2.access` before it expires and on an auth error. It writes the new access token and the new refresh token back to the credential store. Refresh tokens are single-use, so do not reuse an old refresh token.
 
