@@ -15,4 +15,5 @@
           - 'stdio'
         env:
           SLACK_MCP_XOXB_TOKEN: '${credential:SLACK_MCP_XOXB_TOKEN}'
+          SLACK_MCP_ADD_MESSAGE_TOOL: 'true'
         startupTimeoutMs: 60000

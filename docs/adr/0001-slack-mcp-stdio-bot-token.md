@@ -1,6 +1,6 @@
 # 0001: Slack MCP server over stdio with a bot token
 
-- Status: Accepted
+- Status: Accepted (posting default changed by ADR 0003)
 - Date: 2026-12-31
 - Owners: user, DSH agent
 

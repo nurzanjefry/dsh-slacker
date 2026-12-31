@@ -14,7 +14,7 @@ Connect Slack to DeepSeek Harness (DSH) so your DSH sessions can list channels, 
 | Slack MCP server | `slack-mcp-server@1.3.0` started with `npx` over stdio |
 | DSH profile bundle | `slack-connector/`, row `mcp-server-slack`, server name `slack` |
 | Slack bot token | Stored in the DSH credential store; connection verified |
-| Slack connection | Live in DSH: 13 tools; bot joined `#ai-webteam-file` |
+| Slack connection | Live in DSH: 14 tools; bot joined `#ai-webteam-file`; posting enabled |
 | Coding standard | [docs/CODING_STANDARD.md](docs/CODING_STANDARD.md) |
 | Communication standard | [docs/COMMUNICATION_STANDARD.md](docs/COMMUNICATION_STANDARD.md) |
 | Decisions | [docs/adr/README.md](docs/adr/README.md) |

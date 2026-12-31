@@ -22,6 +22,7 @@ test('server row uses stdio, the pinned server, and a credential reference', () 
   assert.match(patch, /transport: stdio/);
   assert.match(patch, /slack-mcp-server@1\.3\.0/);
   assert.match(patch, /\$\{credential:SLACK_MCP_XOXB_TOKEN\}/);
+  assert.match(patch, /SLACK_MCP_ADD_MESSAGE_TOOL: 'true'/);
   assert.doesNotMatch(patch, /xox[bpar]-[A-Za-z0-9-]{15,}/);
 });
 

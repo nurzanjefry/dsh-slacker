@@ -23,3 +23,4 @@ An architecture decision record (ADR) records a decision that affects structure,
 | --- | --- | --- |
 | [0001](0001-slack-mcp-stdio-bot-token.md) | Accepted | Slack MCP server over stdio with a bot token |
 | [0002](0002-workspace-layout-and-standards.md) | Accepted | Project layout, standards, progress logs, and agent rules |
+| [0003](0003-enable-slack-posting.md) | Accepted | Enable Slack message posting in the connector bundle |

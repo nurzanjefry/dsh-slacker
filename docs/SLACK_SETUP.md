@@ -83,22 +83,13 @@ The first run can take longer because `npx` downloads the server package.
 
 You can also ask DSH: "List the Slack channels." DSH calls `mcp__slack__channels_list`.
 
-## Enable message posting (optional)
+## Message posting
 
-Posting is off by default for safety. The tool `conversations_add_message` is hidden until you enable it.
+This connector bundle enables posting. The row config sets `SLACK_MCP_ADD_MESSAGE_TOOL: 'true'`. The tool `mcp__slack__conversations_add_message` is available.
 
-**Option A (DSH UI):** Open **Plugins** > **Connectors** > row **slack** > **Edit**. Add the environment variable `SLACK_MCP_ADD_MESSAGE_TOOL` with value `true`, or with a comma-separated list of channel IDs such as `C01234567,C76543210`. Save.
+To limit posting to selected channels, set the value to a comma-separated list of channel IDs, for example `C01234567,C76543210`, in `slack-connector/cordis.patch.yml`. Ask the agent to reload the bundle after the change.
 
-**Option B (bundle file):** Add this line to the `env:` block of `slack-connector/cordis.patch.yml`:
-
-```yaml
-          SLACK_MCP_ADD_MESSAGE_TOOL: 'true'
-```
-
-Then reload the bundle. Ask the agent to run the bundle through `plugin_manager` with action `set_plugin` and `enabled: true`.
-
-Use a channel ID list when the bot must post only to selected channels.
-
+The bot can post only in channels that it joined. Ask the user before you post to a shared channel.
 ## Free plan limits
 
 - Slack Free shows only messages and files from the last 90 days. Search covers only that window.
