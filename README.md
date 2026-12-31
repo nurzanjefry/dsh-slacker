@@ -29,7 +29,7 @@ Connect Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket
 
 1. Create a Slack app from `slack-app/manifest.yml` (YAML) or `slack-app/manifest.json` (JSON) at <https://api.slack.com/apps>. Copy the manifest **content**, not the URL. See [slack-app/README.md](slack-app/README.md).
 2. Install the app to your workspace and copy the **Bot User OAuth Token** (`xoxb-...`).
-3. Install the bundle: in DSH open **Plugins** > **Add plugin** and select the `slack-connector/` folder, or ask the DSH agent to run `plugin_manager` action `install_bundle` with the absolute path of that folder. Set `cwd` in `slack-connector/cordis.patch.yml` to your project folder. Enable the bundle or reload it.
+3. Install the bundle: in DSH open **Plugins** > **Add plugin** and select the `slack-connector/` folder, or ask the DSH agent to run `plugin_manager` action `install_bundle` with the absolute path of that folder. Set `cwd` in `slack-connector/cordis.patch.yml` to your project folder, relative to the `slack-connector/` folder. The default `..` is this repo root. Enable the bundle or reload it.
 4. Store the Slack credentials in the DSH credential store (`~/.dsh/.credentials.yaml`; on Windows, `C:\Users\<you>\.dsh\.credentials.yaml`): `SLACK_MCP_XOXB_TOKEN` (bot token) and `SLACK_MCP_APP_TOKEN` (App-Level token with `connections:write` for Socket Mode). Quote the values. If app-level token rotation is on, also store the refresh token, Client ID, and Client Secret; see the setup guide.
 5. Invite the bot to a channel with `/invite @DSH`, or open a DM with it.
 6. In DSH, run `slack_health` and check `socketMode: connected`. In Slack, mention `@DSH` or send a DM.
@@ -87,7 +87,7 @@ npm run check:slack
 2. Create your own Slack app from `slack-app/manifest.json` (or `manifest.yml`).
 3. Install the app to your workspace. Store your own bot token as `SLACK_MCP_XOXB_TOKEN` in the DSH credential store, and the App token as `SLACK_MCP_APP_TOKEN`. For rotating App-Level tokens, also store the refresh token and app credentials. Never commit a token.
 4. Install the bundle from `slack-connector/` with the DSH plugin manager (**Plugins** > **Add plugin**), or ask your DSH agent to run `plugin_manager` action `install_bundle` with the absolute path of that folder.
-5. Change `cwd` in `slack-connector/cordis.patch.yml` to your project folder, then reload the bundle.
+5. Set `cwd` in `slack-connector/cordis.patch.yml` to your project folder, relative to the `slack-connector/` folder (the default `..` is the repo root), then reload the bundle.
 6. Follow [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md).
 
 ## License

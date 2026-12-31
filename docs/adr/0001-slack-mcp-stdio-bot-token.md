@@ -30,7 +30,7 @@
 - The first start downloads the server package with `npx`. Startup can be slow, so the row uses a 60-second startup timeout.
 - The server package version is pinned. An upgrade needs a change to `slack-connector/cordis.patch.yml` and a bundle reload.
 - A user token can replace the bot token later. The setup guide has the steps.
-- The token is a secret. It stays in `C:\Users\nurza\.dsh\.credentials.yaml` and is not committed.
+- The token is a secret. It stays in `~/.dsh/.credentials.yaml` and is not committed.
 
 ## Alternatives
 

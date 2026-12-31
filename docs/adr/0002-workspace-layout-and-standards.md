@@ -17,7 +17,7 @@
 - Write the coding standard in `docs/CODING_STANDARD.md` and the communication standard in `docs/COMMUNICATION_STANDARD.md`.
 - Put workspace rules in `AGENTS.md`. Put a local `AGENTS.md` in a subfolder only when that subfolder needs different rules.
 - Write an ADR for each architecture or tool choice. Write a progress log entry for each work session.
-- Save the communication preference in the global DSH memory `C:\Users\nurza\.dsh\AGENTS.md` so that it applies to every workspace.
+- Save the communication preference in the global DSH memory `~/.dsh/AGENTS.md` so that it applies to every workspace.
 - Push the project to `https://github.com/nurzanjefry/dsh-slacker` with a `.gitignore` that blocks secrets and scratch files.
 
 ## Consequences
