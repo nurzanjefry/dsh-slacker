@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildListRows, clip, renderListOutput } from './list-utils.mjs';
+import { credentialGuardReason } from './guard-utils.mjs';
 
 export const name = 'slack-bridge';
 export const inject = ['tools', 'credentials', 'sessionController'];
@@ -154,18 +155,7 @@ export function apply(ctx, config = {}) {
     return refreshInFlight;
   };
 
-  ctx.tools.guard((exec) => {
-    try {
-      const name = String(exec?.name ?? exec?.definition?.name ?? '');
-      if (!name || name === 'run_code') return undefined;
-      const raw = exec?.arguments ?? exec?.args ?? exec?.input ?? exec?.params ?? {};
-      const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
-      if (/\.credentials\.yaml|SLACK_MCP_XOXB_TOKEN|SLACK_MCP_APP_TOKEN|SLACK_MCP_APP_REFRESH_TOKEN|SLACK_MCP_CLIENT_SECRET/i.test(text)) {
-        return 'Blocked: do not read or change the DSH credential store in a tool call. Use the slack_* tools.';
-      }
-    } catch { /* ignore */ }
-    return undefined;
-  });
+  ctx.tools.guard(credentialGuardReason);
 
   // Tools: official Slack Web API.
   ctx.tools.register(tool(
