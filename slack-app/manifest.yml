@@ -37,4 +37,5 @@ settings:
     is_enabled: false
   org_deploy_enabled: false
   socket_mode_enabled: true
+  app_level_token_rotation_enabled: true
   token_rotation_enabled: false
