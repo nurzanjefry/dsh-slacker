@@ -16,3 +16,4 @@ Keep each entry short. Put dates in `YYYY-MM-DD` format. Write with the project 
 | Date | Summary |
 | --- | --- |
 | [2026-12-31](2026-12-31.md) | Slack MCP bundle, project standards, ADRs, SDLC (local), and global memory |
+| [2027-01-01](2027-01-01.md) | Relative cwd, pause-only stop script, and path cleanup |
