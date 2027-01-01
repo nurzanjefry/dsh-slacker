@@ -111,6 +111,15 @@ test('clickable start script checks credentials and starts DSH', () => {
   assert.match(cmd, /start "" "%DSH_EXE%"/);
 });
 
+test('clickable stop script confirms and closes DSH', () => {
+  const cmd = read('Stop-Slack-Bot.cmd');
+  assert.match(cmd, /choice \/C YN/);
+  assert.match(cmd, /taskkill \/IM "DeepSeek Harness\.exe"/);
+  assert.match(cmd, /taskkill \/F \/T \/IM "DeepSeek Harness\.exe"/);
+  assert.match(cmd, /Slack \(official API\)/);
+  assert.match(cmd, /DeepSeek Harness closed\. The Slack bot is stopped\./);
+});
+
 test('gitignore covers dependencies, secrets, and scratch files', () => {
   const entries = read('.gitignore').split(/\r?\n/);
   for (const entry of ['node_modules/', 'tmp/', 'downloads/', '.env', '.env.*', '.credentials.yaml', '.slack/', '.ptc-*', '.venv/']) {

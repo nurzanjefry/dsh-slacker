@@ -34,7 +34,7 @@ Connect Slack to DeepSeek Harness (DSH) with Slack's official Web API and Socket
 5. Invite the bot to a channel with `/invite @DSH`, or open a DM with it.
 6. In DSH, run `slack_health` and check `socketMode: connected`. In Slack, mention `@DSH` or send a DM.
 
-Windows quick start: double-click `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH. The bot connects inside DSH. You can create a Desktop shortcut to this file if you want. On other systems, start DSH directly; macOS and Linux are not tested.
+Windows quick start: double-click `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH. The bot connects inside DSH. You can create a Desktop shortcut to this file if you want. To stop the bot, double-click `Stop-Slack-Bot.cmd`; it closes DSH. On other systems, start DSH directly; macOS and Linux are not tested.
 
 Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md). Slack manifest help: [slack-app/README.md](slack-app/README.md).
 
@@ -45,6 +45,7 @@ Full steps: [docs/SLACK_SETUP.md](docs/SLACK_SETUP.md). Slack manifest help: [sl
 - Manifest JSON (paste in the JSON tab): <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/slack-app/manifest.json>
 - Setup guide: <https://github.com/nurzanjefry/dsh-slacker/blob/main/docs/SLACK_SETUP.md>
 - Start script: <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/Start-Slack-Bot.cmd>
+- Stop script: <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/Stop-Slack-Bot.cmd>
 
 Slack needs the manifest **content**. Open a raw link, copy all of it, and paste it in the manifest box.
 
@@ -53,7 +54,7 @@ Slack needs the manifest **content**. Open a raw link, copy all of it, and paste
 - **Slack to DSH:** in Slack, mention the bot you installed (the manifest sets the display name **DSH**) or send it a DM. DSH answers in the same thread. DSH must stay open.
 - **DSH to Slack:** ask in DSH, for example "List the Slack channels", "Read the last 20 messages in #general", or "Reply in that thread: ...".
 - **Check:** run `slack_health` in DSH. It shows `socketMode: connected` when two-way chat works.
-- **Stop:** close DSH, or turn off the **Slack (official API)** plugin in **Plugins**.
+- **Stop:** close DSH, run `Stop-Slack-Bot.cmd` on Windows, or turn off the **Slack (official API)** plugin in **Plugins**.
 
 ## Folder map
 
@@ -69,6 +70,7 @@ Slack needs the manifest **content**. Open a raw link, copy all of it, and paste
 | `slack-connector/` | DSH Host plugin and bundle for Slack (official Web API + Socket Mode) |
 | `slack-app/` | Slack app manifests and [how to use them](slack-app/README.md) |
 | `Start-Slack-Bot.cmd` | Windows start script: checks credentials and starts DSH |
+| `Stop-Slack-Bot.cmd` | Windows stop script: confirms, then closes DSH to stop the bot |
 | `package.json` | Project metadata and npm scripts |
 | `tmp/` | Scratch and temporary files (not committed) |
 
