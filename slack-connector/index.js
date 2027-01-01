@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildListRows, clip, renderListOutput } from './list-utils.mjs';
 import { credentialGuardReason } from './guard-utils.mjs';
-import { resolveCwd } from './path-utils.mjs';
+import { PLUGIN_DIR, resolveCwd } from './path-utils.mjs';
 
 export const name = 'slack-bridge';
 export const inject = ['tools', 'credentials', 'sessionController'];
@@ -27,9 +27,12 @@ export function apply(ctx, config = {}) {
     ...config,
   };
   cfg.cwd = resolveCwd(config.cwd);
+  const PAUSE_FILE = path.resolve(PLUGIN_DIR, '..', 'tmp', 'slack-bridge.paused');
+  const PAUSE_MESSAGE = 'Slack connection is paused. Run Start-Slack-Bot.cmd to start it again.';
+  const isPaused = () => { try { return fs.existsSync(PAUSE_FILE); } catch { return false; } };
   const allowed = new Set((Array.isArray(cfg.allowedChannels) ? cfg.allowedChannels : String(cfg.allowedChannels || '').split(','))
     .map((s) => String(s).trim()).filter(Boolean));
-  let socketState = 'off';
+  let socketState = isPaused() ? 'paused' : 'off';
   let appExpiresAt = 0;
   let refreshInFlight = null;
   const log = (level, ...args) => {
@@ -40,6 +43,7 @@ export function apply(ctx, config = {}) {
     catch (err) { log('warn', 'credential', ref, 'failed:', err?.message || err); return undefined; }
   };
   const call = async (method, params = {}, ref = cfg.botTokenRef) => {
+    if (isPaused()) throw new Error(PAUSE_MESSAGE);
     const token = await readCredential(ref);
     if (!token) throw new Error('Slack credential ' + ref + ' is not configured.');
     const body = new URLSearchParams();
@@ -165,6 +169,7 @@ export function apply(ctx, config = {}) {
     'Check the Slack connection. Calls Slack auth.test and reports the workspace, bot user, and whether the Socket Mode App token is stored.',
     {}, [],
     async () => {
+      if (isPaused()) return JSON.stringify({ ok: false, paused: true, socketMode: 'paused', message: PAUSE_MESSAGE }, null, 2);
       const auth = await call('auth.test', {});
       const app = await readCredential(cfg.appTokenRef);
       const refresh = await readCredential(cfg.appRefreshTokenRef);
@@ -582,6 +587,7 @@ export function apply(ctx, config = {}) {
   };
   const onEvent = (event) => {
     try {
+      if (isPaused()) return;
       const isMention = event.type === 'app_mention';
       const isDm = event.type === 'message' && event.channel_type === 'im' && !event.subtype && !event.bot_id;
       if (!isMention && !isDm) return;
@@ -600,9 +606,10 @@ export function apply(ctx, config = {}) {
     let alive = true;
     let timer;
     let socket;
-    const later = (ms) => { if (alive) timer = setTimeout(connect, ms); };
+    const later = (ms) => { if (alive) { clearTimeout(timer); timer = setTimeout(connect, ms); } };
     async function connect() {
-      if (!alive) return;
+      if (!alive || socket) return;
+      if (isPaused()) { socketState = 'paused'; return; }
       try {
         const appToken = await readCredential(cfg.appTokenRef);
         const ready = async (ref) => { const v = await readCredential(ref); return Boolean(v) && !/REPLACE_ME/.test(String(v)); };
@@ -640,12 +647,29 @@ export function apply(ctx, config = {}) {
         ws.addEventListener('close', () => { if (socket === ws) socket = undefined; if (socketState === 'connected') socketState = 'reconnecting'; later(3000); });
         ws.addEventListener('error', () => { /* close follows */ });
       } catch (err) {
+        if (isPaused()) { socketState = 'paused'; return; }
         socketState = 'error';
         log('warn', 'Socket Mode connect failed:', err?.message || err);
         later(15000);
       }
     }
+    let lastPaused = isPaused();
+    const controlTimer = setInterval(() => {
+      if (!alive) return;
+      const paused = isPaused();
+      if (paused) {
+        socketState = 'paused';
+        if (socket) { const current = socket; socket = undefined; try { current.close(); } catch { /* ignore */ } }
+        clearTimeout(timer);
+        if (!lastPaused) log('info', 'Slack connection paused. DSH stays open.');
+        lastPaused = true;
+      } else if (lastPaused) {
+        lastPaused = false;
+        log('info', 'Slack connection resumed.');
+        connect();
+      }
+    }, 1000);
     connect();
-    return () => { alive = false; clearTimeout(timer); if (socket) { try { socket.close(); } catch { /* ignore */ } socket = undefined; } };
+    return () => { alive = false; clearTimeout(timer); clearInterval(controlTimer); if (socket) { try { socket.close(); } catch { /* ignore */ } socket = undefined; } };
   });
 }

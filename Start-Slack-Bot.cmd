@@ -12,6 +12,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
+if exist "tmp\slack-bridge.paused" (
+  del "tmp\slack-bridge.paused" >NUL 2>&1
+  echo Slack connection pause cleared.
+)
+
 set "DSH_EXE=%LOCALAPPDATA%\Programs\DeepSeek Harness\DeepSeek Harness.exe"
 if not exist "%DSH_EXE%" set "DSH_EXE=%ProgramFiles%\DeepSeek Harness\DeepSeek Harness.exe"
 if not exist "%DSH_EXE%" (
@@ -40,7 +45,7 @@ echo.
 echo The Slack bot runs inside DSH. It connects by itself.
 echo In DSH, run slack_health and check: socketMode: connected
 echo If it is not connected, wait 20 seconds and run slack_health again.
-echo The bot answers only while DSH is open. Close DSH to stop it.
+echo The bot answers only while DSH is open. Close DSH to stop it, or run Stop-Slack-Bot.cmd to stop only the Slack connection.
 echo.
 pause
 exit /b 0

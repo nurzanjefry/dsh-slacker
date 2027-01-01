@@ -109,15 +109,15 @@ test('clickable start script checks credentials and starts DSH', () => {
   assert.match(cmd, /node scripts\\check-slack\.mjs/);
   assert.match(cmd, /DeepSeek Harness\.exe/);
   assert.match(cmd, /start "" "%DSH_EXE%"/);
+  assert.match(cmd, /del "tmp\\slack-bridge\.paused"/);
 });
 
-test('clickable stop script confirms and closes DSH', () => {
+test('clickable stop script pauses only the Slack connection', () => {
   const cmd = read('Stop-Slack-Bot.cmd');
-  assert.match(cmd, /choice \/C YN/);
-  assert.match(cmd, /taskkill \/IM "DeepSeek Harness\.exe"/);
-  assert.match(cmd, /taskkill \/F \/T \/IM "DeepSeek Harness\.exe"/);
-  assert.match(cmd, /Slack \(official API\)/);
-  assert.match(cmd, /DeepSeek Harness closed\. The Slack bot is stopped\./);
+  assert.match(cmd, /tmp\\slack-bridge\.paused/);
+  assert.doesNotMatch(cmd, /taskkill|DeepSeek Harness\.exe/);
+  assert.match(cmd, /DeepSeek Harness stays open/);
+  assert.match(cmd, /Start-Slack-Bot\.cmd/);
 });
 
 test('gitignore covers dependencies, secrets, and scratch files', () => {
@@ -271,4 +271,12 @@ test('public docs do not contain personal Windows paths', () => {
   for (const file of files) {
     assert.doesNotMatch(read(file), /C:[\\/]Users[\\/](?!<you>)[^\\/\\s]+/i, file);
   }
+});
+
+test('plugin pauses Socket Mode and Slack tools when the stop marker exists', () => {
+  const code = read('slack-connector/index.js');
+  assert.match(code, /slack-bridge\.paused/);
+  assert.match(code, /isPaused\(\)/);
+  assert.match(code, /socketState = 'paused'/);
+  assert.match(code, /Slack connection is paused\./);
 });
