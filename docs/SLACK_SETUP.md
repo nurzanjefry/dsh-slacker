@@ -157,13 +157,14 @@ To disable posting, set `allowPost: false`. The two-way bridge needs posting to 
 ## Start, stop, and restart
 
 - The Slack bot runs inside DeepSeek Harness (the DSH desktop app). Start **DeepSeek Harness** to start the bot.
-- On Windows, double-click `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials and starts DSH. You can create a Desktop shortcut to this file if you want.
-- On Windows, double-click `Stop-Slack-Bot.cmd` in this folder to stop the bot and close DSH. The script asks for confirmation, closes DSH, and forces it only if needed. It also closes all DSH sessions.
+- On Windows, double-click `Start-Slack-Bot.cmd` in this folder. The script checks the Slack credentials, clears a Slack pause, and starts DSH if needed. You can create a Desktop shortcut to this file if you want.
+- On Windows, double-click `Stop-Slack-Bot.cmd` in this folder to pause only the Slack connection. DSH stays open. The script writes `tmp/slack-bridge.paused`; the plugin stops Socket Mode, ignores Slack events, and pauses the Slack tools. It takes about a second.
+- To resume the Slack connection while DSH is open, run `Start-Slack-Bot.cmd`, or delete `tmp/slack-bridge.paused`. The plugin reconnects in about a second.
 - macOS and Linux are not tested. On other systems, start DSH directly after the bundle and credentials are ready.
 - You do not start a separate server. The `@local/dsh-slack-mcp` bundle is enabled in the desktop profile. When DSH opens, the plugin loads and opens the Socket Mode connection.
 - The bot answers only while DSH is running. If DSH is closed, Slack messages get no reply.
-- To stop the bot: turn off the **Slack (official API)** plugin in **Plugins**, close DSH, or run `Stop-Slack-Bot.cmd` on Windows.
-- To start it again: open DSH. If the plugin is off, turn it on in **Plugins**. The plugin retries the connection every 20 seconds.
+- To stop the bot: run `Stop-Slack-Bot.cmd` on Windows to pause only the Slack connection, or turn off the **Slack (official API)** plugin in **Plugins**. To stop DeepSeek Harness too, close DSH.
+- To start the bot again: open DSH. If the plugin is off, turn it on in **Plugins**. If the Slack connection was paused, run `Start-Slack-Bot.cmd` or delete `tmp/slack-bridge.paused`. The plugin retries the connection every 20 seconds.
 - On a new machine: install the bundle from `slack-connector/`, store the required Slack credentials, and open DSH.
 - Check the state: run `slack_health` in DSH. It reports `socketMode: connected` when the bot can receive Slack messages.
 
