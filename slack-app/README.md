@@ -27,3 +27,4 @@ The manifest enables app-level token rotation. If you create a new app from it, 
 - Manifest JSON: <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/slack-app/manifest.json>
 - Setup guide: <https://github.com/nurzanjefry/dsh-slacker/blob/main/docs/SLACK_SETUP.md>
 - Start script: <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/Start-Slack-Bot.cmd>
+- Stop script: <https://raw.githubusercontent.com/nurzanjefry/dsh-slacker/main/Stop-Slack-Bot.cmd>
